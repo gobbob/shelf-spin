@@ -1,8 +1,5 @@
 import { XMLParser } from "fast-xml-parser";
 import type { Book } from "./types";
-import { extractUserId } from "./userId";
-
-export { extractUserId };
 
 const parser = new XMLParser({
   ignoreAttributes: false,
@@ -37,25 +34,23 @@ export async function fetchWantToReadFromRss(userId: string): Promise<Book[]> {
   const items: RssItem[] = parsed?.rss?.channel?.item ?? [];
   const itemList = Array.isArray(items) ? items : [items];
 
-  return itemList
-    .map((item) => {
-      const title = item.title?.trim();
-      if (!title) return null;
+  return itemList.flatMap((item) => {
+    const title = item.title?.trim();
+    if (!title) return [];
 
-      const author = item.author_name?.trim() || "Unknown author";
-      const goodreadsUrl = item.link?.trim();
-      const coverUrl = item.book_image_url?.trim();
-      const id = item.book_id?.toString() || title;
+    const author = item.author_name?.trim() || "Unknown author";
+    const goodreadsUrl = item.link?.trim();
+    const coverUrl = item.book_image_url?.trim();
+    const id = item.book_id?.toString() || title;
 
-      return {
+    return [
+      {
         id,
         title,
         author,
         coverUrl,
         goodreadsUrl,
-      } satisfies Book;
-    })
-    .filter((book): book is Book => book !== null);
+      } satisfies Book,
+    ];
+  });
 }
-
-import { extractUserId } from "@/lib/userId";
