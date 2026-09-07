@@ -1,8 +1,12 @@
 import { XMLParser } from "fast-xml-parser";
+import { enrichBooksFromPages } from "./bookPageEnrichment";
 import { resolveCoverUrl } from "./covers";
+import {
+  fetchGoodreadsUrl,
+  RSS_PAGE_DELAY_MS,
+  sleep,
+} from "./goodreadsFetch";
 import { parseSeriesFromTitle, displayTitle } from "./sequels";
-import { enrichBooksWithGenres } from "./genreEnrichment";
-import { enrichBooksMissingSeries } from "./seriesEnrichment";
 import { textContent } from "./xml";
 import type { Book } from "./types";
 
@@ -67,10 +71,7 @@ async function fetchRssPage(
   fresh = false
 ): Promise<Book[]> {
   const url = `https://www.goodreads.com/review/list_rss/${userId}?shelf=${encodeURIComponent(shelf)}&page=${page}`;
-  const response = await fetch(url, {
-    headers: {
-      "User-Agent": "ShelfSpin/1.0 (personal book picker)",
-    },
+  const response = await fetchGoodreadsUrl(url, {
     ...(fresh ? { cache: "no-store" } : { next: { revalidate: 3600 } }),
   });
 
@@ -103,22 +104,13 @@ export async function fetchShelfFromRss(
 
     if (books.length < PAGE_SIZE) break;
     page++;
+    if (page <= MAX_PAGES) await sleep(RSS_PAGE_DELAY_MS);
   }
 
-  let books = Array.from(byId.values());
-
-  if (enrichSeries) {
-    try {
-      books = await enrichBooksMissingSeries(books);
-    } catch {
-      // keep RSS-only series hints
-    }
-  }
-
-  if (!enrichGenres) return books;
+  const books = Array.from(byId.values());
 
   try {
-    return await enrichBooksWithGenres(books);
+    return await enrichBooksFromPages(books, enrichSeries, enrichGenres);
   } catch {
     return books;
   }

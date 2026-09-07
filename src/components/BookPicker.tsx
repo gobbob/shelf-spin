@@ -1,11 +1,25 @@
 "use client";
 
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import BookCard from "@/components/BookCard";
 import SettingsPanel from "@/components/SettingsPanel";
 import ShelfLoader from "@/components/ShelfLoader";
 import { filterByGenre, pruneSelectedGenres } from "@/lib/genres";
+import {
+  clearProfiles,
+  loadProfiles,
+  profileName,
+  saveProfile,
+  type SavedProfile,
+} from "@/lib/profiles";
 import { preloadCoverImages } from "@/lib/preload";
+import {
+  booksQueryKey,
+  fetchBooks,
+  fetchProfileName,
+  profileQueryKey,
+} from "@/lib/queries";
 import {
   type AppSettings,
   DEFAULT_SETTINGS,
@@ -16,27 +30,54 @@ import {
 import { filterSequels as excludeSequelsOnShelf } from "@/lib/sequels";
 import { runSpinAnimation } from "@/lib/spin";
 import type { Book } from "@/lib/types";
-import { extractUserId, USER_ID_STORAGE_KEY } from "@/lib/userId";
+import { parseProfileInput, USER_ID_STORAGE_KEY } from "@/lib/userId";
 
-type BooksResponse = {
-  count: number;
-  shelf: string;
-  books: Book[];
-};
+const EMPTY_BOOKS: Book[] = [];
 
 export default function BookPicker() {
+  const queryClient = useQueryClient();
   const [userId, setUserId] = useState<string | null>(null);
   const [inputValue, setInputValue] = useState("");
   const [inputError, setInputError] = useState<string | null>(null);
-  const [books, setBooks] = useState<Book[]>([]);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [customShelf, setCustomShelf] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [picked, setPicked] = useState<Book | null>(null);
-  const [loading, setLoading] = useState(false);
   const [spinning, setSpinning] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
+  const [savedProfiles, setSavedProfiles] = useState<SavedProfile[]>([]);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const booksQuery = useQuery({
+    queryKey: userId
+      ? booksQueryKey({
+          userId,
+          shelf: settings.shelf,
+          enrichSeries: settings.skipSequels,
+        })
+      : ["books", "idle"],
+    queryFn: () =>
+      fetchBooks({
+        userId: userId!,
+        shelf: settings.shelf,
+        enrichSeries: settings.skipSequels,
+      }),
+    enabled: Boolean(userId),
+    staleTime: 60 * 60 * 1000,
+  });
+
+  const profileQuery = useQuery({
+    queryKey: userId ? profileQueryKey(userId) : ["profile", "idle"],
+    queryFn: () => fetchProfileName(userId!),
+    enabled: Boolean(userId),
+    staleTime: 24 * 60 * 60 * 1000,
+    retry: false,
+  });
+
+  const books = booksQuery.data ?? EMPTY_BOOKS;
+  const loading = booksQuery.isLoading;
+  const error =
+    booksQuery.error instanceof Error ? booksQuery.error.message : null;
 
   const sequelFilteredBooks = useMemo(
     () => (settings.skipSequels ? excludeSequelsOnShelf(books) : books),
@@ -80,7 +121,14 @@ export default function BookPicker() {
 
   useEffect(() => {
     const stored = localStorage.getItem(USER_ID_STORAGE_KEY);
-    if (stored) setUserId(stored);
+    let profiles = loadProfiles();
+    if (stored) {
+      setUserId(stored);
+      if (!profiles.some((profile) => profile.userId === stored)) {
+        profiles = saveProfile(stored, `User ${stored}`);
+      }
+    }
+    setSavedProfiles(profiles);
     const initial = migrateLegacySettings();
     setSettings(initial);
     setCustomShelf(
@@ -93,96 +141,95 @@ export default function BookPicker() {
     setReady(true);
   }, []);
 
+  useEffect(() => {
+    if (!profileQuery.data || !userId) return;
+    setSavedProfiles(saveProfile(userId, profileQuery.data));
+  }, [profileQuery.data, userId]);
+
+  useEffect(() => {
+    if (books.length === 0) return;
+    preloadCoverImages(books);
+
+    setSettings((current) => {
+      const pruned = pruneSelectedGenres(current.selectedGenres, books);
+      if (pruned.length === current.selectedGenres.length) return current;
+      const next = { ...current, selectedGenres: pruned };
+      saveSettings(next);
+      return next;
+    });
+  }, [books]);
+
   const updateSettings = useCallback((next: AppSettings) => {
     setSettings(next);
     saveSettings(next);
     setPicked(null);
   }, []);
 
-  const loadBooks = useCallback(
-    async (id: string, shelf: string, enrichSeries: boolean, fresh = false) => {
-      setLoading(true);
-      setError(null);
-      try {
-        const params = new URLSearchParams({
-          userId: id,
-          shelf,
-          enrichSeries: enrichSeries ? "true" : "false",
-          enrichGenres: "true",
-          fresh: fresh ? "true" : "false",
-        });
-        const res = await fetch(`/api/books?${params}`, {
-          cache: fresh ? "no-store" : "default",
-        });
-        const body = await res.text();
+  const connectProfile = useCallback((id: string, name: string) => {
+    localStorage.setItem(USER_ID_STORAGE_KEY, id);
+    setSavedProfiles(saveProfile(id, name));
+    setUserId(id);
+    setInputValue("");
+    setInputError(null);
+    setPicked(null);
+    void queryClient.invalidateQueries({ queryKey: profileQueryKey(id) });
+  }, [queryClient]);
 
-        let data: BooksResponse & { error?: string };
-        try {
-          data = JSON.parse(body) as BooksResponse & { error?: string };
-        } catch {
-          setBooks([]);
-          setError(
-            res.ok
-              ? "Server returned an invalid response."
-              : `Server error (${res.status}). Try refreshing the page.`
-          );
-          return;
-        }
-
-        if (!res.ok) {
-          setBooks([]);
-          setError(data.error || "Could not load books.");
-          return;
-        }
-
-        setBooks(data.books);
-        preloadCoverImages(data.books);
-
-        setSettings((current) => {
-          const pruned = pruneSelectedGenres(
-            current.selectedGenres,
-            data.books
-          );
-          if (pruned.length === current.selectedGenres.length) return current;
-          const next = { ...current, selectedGenres: pruned };
-          saveSettings(next);
-          return next;
-        });
-      } catch {
-        setError("Failed to connect to the server. Is the dev server running?");
-        setBooks([]);
-      } finally {
-        setLoading(false);
-      }
+  const selectProfile = useCallback(
+    (profile: SavedProfile) => {
+      connectProfile(profile.userId, profile.name);
     },
-    []
+    [connectProfile]
   );
-
-  useEffect(() => {
-    if (userId) loadBooks(userId, settings.shelf, settings.skipSequels);
-  }, [userId, settings.shelf, settings.skipSequels, loadBooks]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const id = extractUserId(inputValue);
-    if (!id) {
+    const parsed = parseProfileInput(inputValue);
+    if (!parsed) {
       setInputError("Enter a numeric user ID or Goodreads profile URL.");
       return;
     }
-    setInputError(null);
-    localStorage.setItem(USER_ID_STORAGE_KEY, id);
-    setUserId(id);
-    setPicked(null);
+    connectProfile(parsed.userId, parsed.name);
+  };
+
+  const handleClearProfiles = () => {
+    clearProfiles();
+    setSavedProfiles([]);
   };
 
   const changeProfile = () => {
     localStorage.removeItem(USER_ID_STORAGE_KEY);
     setUserId(null);
     setInputValue("");
-    setBooks([]);
     setPicked(null);
-    setError(null);
     setInputError(null);
+    queryClient.removeQueries({ queryKey: ["books"] });
+    queryClient.removeQueries({ queryKey: ["profile"] });
+  };
+
+  const refreshShelf = async () => {
+    if (!userId) return;
+    setRefreshing(true);
+    try {
+      const freshBooks = await fetchBooks({
+        userId,
+        shelf: settings.shelf,
+        enrichSeries: settings.skipSequels,
+        fresh: true,
+      });
+      queryClient.setQueryData(
+        booksQueryKey({
+          userId,
+          shelf: settings.shelf,
+          enrichSeries: settings.skipSequels,
+        }),
+        freshBooks
+      );
+    } catch {
+      await booksQuery.refetch();
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   const spin = async () => {
@@ -220,6 +267,38 @@ export default function BookPicker() {
             className="w-full rounded-2xl border border-border bg-card p-6"
           >
             <h2 className="mb-2 text-lg font-semibold">Connect your shelf</h2>
+
+            {savedProfiles.length > 0 && (
+              <div className="mb-4">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-sm font-medium">Saved profiles</span>
+                  <button
+                    type="button"
+                    onClick={handleClearProfiles}
+                    className="text-xs text-muted hover:text-foreground"
+                  >
+                    Clear all
+                  </button>
+                </div>
+                <ul className="space-y-2">
+                  {savedProfiles.map((profile) => (
+                    <li key={profile.userId}>
+                      <button
+                        type="button"
+                        onClick={() => selectProfile(profile)}
+                        className="w-full rounded-xl border border-border bg-background px-4 py-3 text-left text-sm transition-colors hover:border-accent"
+                      >
+                        <span className="font-medium">{profile.name}</span>
+                        <span className="mt-0.5 block text-xs text-muted">
+                          ID {profile.userId}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
             <p className="mb-4 text-sm text-muted">
               Enter your public Goodreads user ID or profile URL. Find it at{" "}
               <span className="whitespace-nowrap">
@@ -304,11 +383,8 @@ export default function BookPicker() {
       {userId && (
         <footer className="mt-4 flex flex-wrap justify-center gap-4 text-center sm:mt-5 sm:gap-6">
           <button
-            onClick={() =>
-              userId &&
-              loadBooks(userId, settings.shelf, settings.skipSequels, true)
-            }
-            disabled={loading}
+            onClick={refreshShelf}
+            disabled={loading || refreshing}
             className="text-sm text-muted underline-offset-2 hover:underline disabled:opacity-50"
           >
             Refresh shelf
@@ -323,7 +399,9 @@ export default function BookPicker() {
             onClick={changeProfile}
             className="text-sm text-muted underline-offset-2 hover:underline"
           >
-            Change profile
+            {profileName(savedProfiles, userId)
+              ? `Switch profile (${profileName(savedProfiles, userId)})`
+              : "Change profile"}
           </button>
         </footer>
       )}
