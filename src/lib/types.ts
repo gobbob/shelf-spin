@@ -9,6 +9,8 @@ export interface Book {
   seriesPosition?: number;
   seriesId?: string;
   genres?: string[];
+  /** Shelf names from Goodreads `#ALL#` RSS (when available). */
+  shelves?: string[];
 }
 
 export function pickRandomBook(books: Book[]): Book | null {

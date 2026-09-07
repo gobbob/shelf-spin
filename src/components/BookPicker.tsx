@@ -23,8 +23,11 @@ import {
   booksQueryKey,
   fetchBooks,
   fetchProfileName,
+  fetchSeriesGaps,
   profileQueryKey,
+  seriesGapsQueryKey,
 } from "@/lib/queries";
+import { formatSeriesGap } from "@/lib/seriesGaps";
 import {
   type AppSettings,
   DEFAULT_SETTINGS,
@@ -86,6 +89,27 @@ export default function BookPicker() {
     retry: false,
   });
 
+  const seriesGapsQuery = useQuery({
+    queryKey: userId
+      ? seriesGapsQueryKey({
+          userId,
+          spinShelf: settings.shelf,
+          consumedShelves: settings.consumedShelves,
+          useAllShelfFeed: settings.useAllShelfFeed,
+        })
+      : ["series-gaps", "idle"],
+    queryFn: () =>
+      fetchSeriesGaps({
+        userId: userId!,
+        spinShelf: settings.shelf,
+        consumedShelves: settings.consumedShelves,
+        useAllShelfFeed: settings.useAllShelfFeed,
+      }),
+    enabled: Boolean(userId) && settings.skipSequels,
+    staleTime: 24 * 60 * 60 * 1000,
+    retry: false,
+  });
+
   const books = booksQuery.data ?? EMPTY_BOOKS;
   const shelfLoading = booksQuery.isPending && books.length === 0;
   const shelfFetching = booksQuery.isFetching && books.length > 0;
@@ -113,6 +137,10 @@ export default function BookPicker() {
 
   const genreSelectionRequired =
     settings.filterGenres && settings.selectedGenres.length === 0;
+
+  const hasActiveFilters =
+    settings.skipSequels ||
+    (settings.filterGenres && settings.selectedGenres.length > 0);
 
   const spinDisabled =
     spinning ||
@@ -260,6 +288,14 @@ export default function BookPicker() {
         }),
         freshBooks
       );
+      await queryClient.invalidateQueries({
+        queryKey: seriesGapsQueryKey({
+          userId,
+          spinShelf: settings.shelf,
+          consumedShelves: settings.consumedShelves,
+          useAllShelfFeed: settings.useAllShelfFeed,
+        }),
+      });
     } catch {
       await booksQuery.refetch();
     } finally {
@@ -406,9 +442,42 @@ export default function BookPicker() {
               <p className="text-center text-sm text-muted">{emptyPoolMessage}</p>
             )}
 
+            {settings.skipSequels && seriesGapsQuery.isFetching && (
+              <p className="text-center text-xs text-muted">
+                Checking series gaps across shelves…
+              </p>
+            )}
+
+            {settings.skipSequels &&
+              (seriesGapsQuery.data?.gaps.length ?? 0) > 0 && (
+                <div
+                  className="rounded-xl border border-amber-300/70 bg-amber-50 px-4 py-3 text-sm"
+                  role="status"
+                >
+                  <p className="font-medium text-amber-950">
+                    Possible series gaps
+                  </p>
+                  <ul className="mt-2 space-y-1.5 text-xs leading-snug text-amber-950/90">
+                    {seriesGapsQuery.data!.gaps.map((gap) => (
+                      <li key={`${gap.seriesName}-${gap.nextSpinPosition}`}>
+                        {formatSeriesGap(gap)}
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="mt-2 text-[10px] text-muted">
+                    Source:{" "}
+                    {seriesGapsQuery.data!.source === "all-feed"
+                      ? "Goodreads #ALL# feed"
+                      : "per-shelf RSS"}
+                    . Only books on your Goodreads shelves can be checked.
+                  </p>
+                </div>
+              )}
+
             <p className="text-center text-sm text-muted">
-              {eligibleBooks.length} book{eligibleBooks.length !== 1 ? "s" : ""}{" "}
-              eligible on {shelfLabel(settings.shelf)}
+              {eligibleBooks.length} book{eligibleBooks.length !== 1 ? "s" : ""}
+              {hasActiveFilters ? " eligible" : ""} on{" "}
+              {shelfLabel(settings.shelf)}
               {settings.skipSequels && sequelCount > 0 && (
                 <> · {sequelCount} sequels hidden</>
               )}
@@ -456,6 +525,9 @@ export default function BookPicker() {
         onChange={updateSettings}
         books={books}
         genresLoading={genresLoading}
+        seriesGaps={seriesGapsQuery.data?.gaps ?? []}
+        seriesGapsSource={seriesGapsQuery.data?.source}
+        discoveredShelves={seriesGapsQuery.data?.discoveredShelves ?? []}
         customShelf={customShelf}
         onCustomShelfChange={setCustomShelf}
       />

@@ -18,6 +18,7 @@ const parser = new XMLParser({
 
 const PAGE_SIZE = 100;
 const MAX_PAGES = 50;
+export const ALL_SHELF_FEED = "#ALL#";
 
 interface RssItem {
   title?: unknown;
@@ -27,6 +28,16 @@ interface RssItem {
   book_medium_image_url?: unknown;
   book_large_image_url?: unknown;
   book_id?: unknown;
+  user_shelves?: unknown;
+}
+
+function parseUserShelves(item: RssItem): string[] {
+  const raw = textContent(item.user_shelves);
+  if (!raw) return [];
+  return raw
+    .split(",")
+    .map((shelf) => shelf.trim())
+    .filter(Boolean);
 }
 
 function parseRssItems(xml: string): Book[] {
@@ -48,6 +59,7 @@ function parseRssItems(xml: string): Book[] {
     const id = textContent(item.book_id) || rawTitle;
 
     const series = parseSeriesFromTitle(rawTitle);
+    const shelves = parseUserShelves(item);
 
     return [
       {
@@ -59,6 +71,7 @@ function parseRssItems(xml: string): Book[] {
         goodreadsUrl,
         seriesName: series?.seriesName,
         seriesPosition: series?.seriesPosition,
+        shelves: shelves.length > 0 ? shelves : undefined,
       } satisfies Book,
     ];
   });
@@ -85,17 +98,16 @@ async function fetchRssPage(
   return parseRssItems(xml);
 }
 
-export async function fetchShelfFromRss(
+async function fetchRssShelfPages(
   userId: string,
-  shelf = "to-read",
-  enrichSeries = true,
+  shelf: string,
   fresh = false,
-  enrichGenres = true
+  maxPages = MAX_PAGES
 ): Promise<Book[]> {
   const byId = new Map<string, Book>();
   let page = 1;
 
-  while (page <= MAX_PAGES) {
+  while (page <= maxPages) {
     const books = await fetchRssPage(userId, shelf, page, fresh);
 
     for (const book of books) {
@@ -104,16 +116,43 @@ export async function fetchShelfFromRss(
 
     if (books.length < PAGE_SIZE) break;
     page++;
-    if (page <= MAX_PAGES) await sleep(RSS_PAGE_DELAY_MS);
+    if (page <= maxPages) await sleep(RSS_PAGE_DELAY_MS);
   }
 
-  const books = Array.from(byId.values());
+  return Array.from(byId.values());
+}
+
+export async function fetchShelfFromRss(
+  userId: string,
+  shelf = "to-read",
+  enrichSeries = true,
+  fresh = false,
+  enrichGenres = true
+): Promise<Book[]> {
+  const books = await fetchRssShelfPages(userId, shelf, fresh);
 
   try {
     return await enrichBooksFromPages(books, enrichSeries, enrichGenres);
   } catch {
     return books;
   }
+}
+
+/** RSS only — no book-page enrichment (for cross-shelf gap scans). */
+export async function fetchShelfFromRssLight(
+  userId: string,
+  shelf: string,
+  fresh = false,
+  maxPages = MAX_PAGES
+): Promise<Book[]> {
+  return fetchRssShelfPages(userId, shelf, fresh, maxPages);
+}
+
+export async function fetchAllShelfFeed(
+  userId: string,
+  fresh = false
+): Promise<Book[]> {
+  return fetchRssShelfPages(userId, ALL_SHELF_FEED, fresh);
 }
 
 /** @deprecated use fetchShelfFromRss */

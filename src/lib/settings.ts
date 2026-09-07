@@ -6,11 +6,17 @@ export const SHELF_OPTIONS = [
 
 export type ShelfId = (typeof SHELF_OPTIONS)[number]["value"] | string;
 
+export const DEFAULT_CONSUMED_SHELVES = ["read", "currently-reading"] as const;
+
 export interface AppSettings {
   shelf: ShelfId;
   skipSequels: boolean;
   filterGenres: boolean;
   selectedGenres: string[];
+  /** Shelves treated as already read when checking for series gaps. */
+  consumedShelves: string[];
+  /** Try Goodreads `#ALL#` RSS before fetching shelves individually. */
+  useAllShelfFeed: boolean;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -18,6 +24,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   skipSequels: true,
   filterGenres: false,
   selectedGenres: [],
+  consumedShelves: [...DEFAULT_CONSUMED_SHELVES],
+  useAllShelfFeed: true,
 };
 
 export const SETTINGS_STORAGE_KEY = "shelf-spin-settings";
@@ -34,6 +42,10 @@ export function loadSettings(): AppSettings {
       selectedGenres: Array.isArray(parsed.selectedGenres)
         ? parsed.selectedGenres.filter((g): g is string => typeof g === "string")
         : DEFAULT_SETTINGS.selectedGenres,
+      consumedShelves: Array.isArray(parsed.consumedShelves)
+        ? parsed.consumedShelves.filter((s): s is string => typeof s === "string")
+        : DEFAULT_SETTINGS.consumedShelves,
+      useAllShelfFeed: parsed.useAllShelfFeed ?? DEFAULT_SETTINGS.useAllShelfFeed,
     };
   } catch {
     return DEFAULT_SETTINGS;

@@ -60,7 +60,8 @@ Without Redis, enrichment still works but Goodreads book pages are fetched more 
 | `npm run dev` | Dev server (Turbopack, `.next-dev`) |
 | `npm run dev:clean` | Wipe `.next-dev` and start dev |
 | `npm run build` | Production build (`.next`) |
-| `npm run test` | Unit tests (`src/lib/**/*.test.ts`) |
+| `npm test` | Unit tests (`src/lib/**/*.test.ts`) |
+| `npm run test:e2e` | Playwright browser tests (`e2e/`) |
 | `npm run clean` | Remove `.next` and `.next-dev` |
 
 ## Deploy to Vercel
