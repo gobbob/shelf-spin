@@ -5,6 +5,12 @@ import {
   MAX_BOOK_ENRICH_PER_REQUEST,
   mapInRateLimitedBatches,
 } from "./goodreadsFetch";
+import {
+  cacheEntrySatisfies,
+  fromCacheEntry,
+  getCachedBookMetadata,
+  setCachedBookMetadata,
+} from "./bookCache";
 import { parseGenresFromBookPageHtml } from "./genreEnrichment";
 import { getSeriesInfo, parseSeriesFromTitle, type SeriesInfo } from "./sequels";
 import { parseSeriesFromBookPageHtml } from "./seriesEnrichment";
@@ -59,6 +65,39 @@ function booksNeedingEnrichment<
   });
 }
 
+function applyMetadata<
+  T extends {
+    id: string;
+    genres?: string[];
+    title: string;
+    rssTitle?: string;
+    seriesName?: string;
+    seriesPosition?: number;
+    seriesId?: string;
+  },
+>(book: T, metadata: BookPageMetadata, enrichSeries: boolean, enrichGenres: boolean): T {
+  let next = book;
+
+  if (enrichSeries && metadata.series && !getSeriesInfo(book)) {
+    next = {
+      ...next,
+      seriesName: metadata.series.seriesName,
+      seriesPosition: metadata.series.seriesPosition,
+      seriesId: metadata.series.seriesId,
+    };
+  }
+
+  if (
+    enrichGenres &&
+    metadata.genres.length > 0 &&
+    (!book.genres || book.genres.length === 0)
+  ) {
+    next = { ...next, genres: metadata.genres };
+  }
+
+  return next;
+}
+
 export async function enrichBooksFromPages<
   T extends {
     id: string;
@@ -73,10 +112,26 @@ export async function enrichBooksFromPages<
   if (!enrichSeries && !enrichGenres) return books;
 
   const candidates = booksNeedingEnrichment(books, enrichSeries, enrichGenres);
-  const toFetch = candidates.slice(0, MAX_BOOK_ENRICH_PER_REQUEST);
-  if (toFetch.length === 0) return books;
+  if (candidates.length === 0) return books;
 
+  const cachedById = await getCachedBookMetadata(candidates.map((book) => book.id));
   const metadataById = new Map<string, BookPageMetadata>();
+
+  for (const book of candidates) {
+    const cached = cachedById.get(book.id);
+    if (cached) metadataById.set(book.id, fromCacheEntry(cached));
+  }
+
+  const toFetch = candidates
+    .filter(
+      (book) =>
+        !cacheEntrySatisfies(
+          cachedById.get(book.id),
+          enrichSeries,
+          enrichGenres
+        )
+    )
+    .slice(0, MAX_BOOK_ENRICH_PER_REQUEST);
 
   await mapInRateLimitedBatches(
     toFetch,
@@ -85,33 +140,15 @@ export async function enrichBooksFromPages<
     async (book) => {
       const html = await fetchBookPageHtml(book.id);
       if (!html) return;
-      metadataById.set(book.id, parseBookPageMetadata(html));
+      const metadata = parseBookPageMetadata(html);
+      metadataById.set(book.id, metadata);
+      await setCachedBookMetadata(book.id, metadata);
     }
   );
 
   return books.map((book) => {
     const metadata = metadataById.get(book.id);
     if (!metadata) return book;
-
-    let next = book;
-
-    if (enrichSeries && metadata.series && !getSeriesInfo(book)) {
-      next = {
-        ...next,
-        seriesName: metadata.series.seriesName,
-        seriesPosition: metadata.series.seriesPosition,
-        seriesId: metadata.series.seriesId,
-      };
-    }
-
-    if (
-      enrichGenres &&
-      metadata.genres.length > 0 &&
-      (!book.genres || book.genres.length === 0)
-    ) {
-      next = { ...next, genres: metadata.genres };
-    }
-
-    return next;
+    return applyMetadata(book, metadata, enrichSeries, enrichGenres);
   });
 }

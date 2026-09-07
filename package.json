@@ -3,9 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --turbopack",
-    "dev:clean": "rm -rf .next && next dev --turbopack",
-    "clean": "rm -rf .next",
+    "dev": "NEXT_DIST_DIR=.next-dev next dev --turbopack",
+    "dev:clean": "rm -rf .next-dev && NEXT_DIST_DIR=.next-dev next dev --turbopack",
+    "clean": "rm -rf .next .next-dev",
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@tanstack/react-query": "^5.102.8",
+    "@upstash/redis": "^1.38.4",
     "fast-xml-parser": "^5.0.9",
     "next": "^15.2.4",
     "react": "^19.0.0",

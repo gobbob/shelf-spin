@@ -54,6 +54,7 @@ export default function BookPicker() {
           userId,
           shelf: settings.shelf,
           enrichSeries: settings.skipSequels,
+          enrichGenres: settings.filterGenres,
         })
       : ["books", "idle"],
     queryFn: () =>
@@ -61,6 +62,7 @@ export default function BookPicker() {
         userId: userId!,
         shelf: settings.shelf,
         enrichSeries: settings.skipSequels,
+        enrichGenres: settings.filterGenres,
       }),
     enabled: Boolean(userId),
     staleTime: 60 * 60 * 1000,
@@ -215,6 +217,7 @@ export default function BookPicker() {
         userId,
         shelf: settings.shelf,
         enrichSeries: settings.skipSequels,
+        enrichGenres: settings.filterGenres,
         fresh: true,
       });
       queryClient.setQueryData(
@@ -222,6 +225,7 @@ export default function BookPicker() {
           userId,
           shelf: settings.shelf,
           enrichSeries: settings.skipSequels,
+          enrichGenres: settings.filterGenres,
         }),
         freshBooks
       );

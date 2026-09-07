@@ -3,15 +3,15 @@ export const FETCH_TIMEOUT_MS = 2500;
 export const MAX_FETCH_RETRIES = 3;
 export const INITIAL_RETRY_DELAY_MS = 2000;
 
-/** Book page fetches: up to 2 parallel, then wait before the next batch. */
-export const BOOK_FETCH_CONCURRENCY = 2;
-export const BOOK_FETCH_BATCH_DELAY_MS = 5000;
+/** Book page fetches: small parallel batches with a short pause between them. */
+export const BOOK_FETCH_CONCURRENCY = 3;
+export const BOOK_FETCH_BATCH_DELAY_MS = 2500;
 
 /** Max unique book pages enriched per shelf load (series + genres share one fetch). */
-export const MAX_BOOK_ENRICH_PER_REQUEST = 15;
+export const MAX_BOOK_ENRICH_PER_REQUEST = 20;
 
 /** Pause between paginated RSS requests. */
-export const RSS_PAGE_DELAY_MS = 1000;
+export const RSS_PAGE_DELAY_MS = 500;
 
 const RETRYABLE_STATUS = new Set([429, 503]);
 

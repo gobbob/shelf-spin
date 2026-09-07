@@ -10,6 +10,7 @@ export type BooksQueryParams = {
   userId: string;
   shelf: string;
   enrichSeries: boolean;
+  enrichGenres: boolean;
   fresh?: boolean;
 };
 
@@ -17,19 +18,22 @@ export const booksQueryKey = ({
   userId,
   shelf,
   enrichSeries,
-}: BooksQueryParams) => ["books", userId, shelf, enrichSeries] as const;
+  enrichGenres,
+}: BooksQueryParams) =>
+  ["books", userId, shelf, enrichSeries, enrichGenres] as const;
 
 export async function fetchBooks({
   userId,
   shelf,
   enrichSeries,
+  enrichGenres,
   fresh = false,
 }: BooksQueryParams): Promise<Book[]> {
   const params = new URLSearchParams({
     userId,
     shelf,
     enrichSeries: enrichSeries ? "true" : "false",
-    enrichGenres: "true",
+    enrichGenres: enrichGenres ? "true" : "false",
     fresh: fresh ? "true" : "false",
   });
 

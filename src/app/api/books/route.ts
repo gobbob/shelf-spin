@@ -11,7 +11,7 @@ export async function GET(request: Request) {
   const userId = extractUserId(userIdParam || "") || envUserId;
   const shelf = searchParams.get("shelf")?.trim() || "to-read";
   const enrichSeries = searchParams.get("enrichSeries") !== "false";
-  const enrichGenres = searchParams.get("enrichGenres") !== "false";
+  const enrichGenres = searchParams.get("enrichGenres") === "true";
   const fresh = searchParams.get("fresh") === "true";
 
   if (!userId) {
