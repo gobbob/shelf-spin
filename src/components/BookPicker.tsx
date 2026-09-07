@@ -5,7 +5,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import BookCard from "@/components/BookCard";
 import SettingsPanel from "@/components/SettingsPanel";
 import ShelfLoader from "@/components/ShelfLoader";
-import { filterByGenre, pruneSelectedGenres, shelfGenres } from "@/lib/genres";
+import {
+  filterByGenre,
+  pruneSelectedGenres,
+  shelfGenres,
+} from "@/lib/genres";
 import {
   clearProfiles,
   loadProfiles,
@@ -47,6 +51,9 @@ export default function BookPicker() {
   const [ready, setReady] = useState(false);
   const [savedProfiles, setSavedProfiles] = useState<SavedProfile[]>([]);
   const [refreshing, setRefreshing] = useState(false);
+  const [genresEnriched, setGenresEnriched] = useState(false);
+
+  const enrichGenres = settings.filterGenres || genresEnriched;
 
   const booksQuery = useQuery({
     queryKey: userId
@@ -54,7 +61,7 @@ export default function BookPicker() {
           userId,
           shelf: settings.shelf,
           enrichSeries: settings.skipSequels,
-          enrichGenres: settings.filterGenres,
+          enrichGenres,
         })
       : ["books", "idle"],
     queryFn: () =>
@@ -62,7 +69,7 @@ export default function BookPicker() {
         userId: userId!,
         shelf: settings.shelf,
         enrichSeries: settings.skipSequels,
-        enrichGenres: settings.filterGenres,
+        enrichGenres,
       }),
     enabled: Boolean(userId),
     staleTime: 60 * 60 * 1000,
@@ -157,6 +164,16 @@ export default function BookPicker() {
   }, [profileQuery.data, userId]);
 
   useEffect(() => {
+    setGenresEnriched(false);
+  }, [userId, settings.shelf, settings.skipSequels]);
+
+  useEffect(() => {
+    if (shelfGenres(books).length > 0) {
+      setGenresEnriched(true);
+    }
+  }, [books]);
+
+  useEffect(() => {
     if (books.length === 0) return;
     preloadCoverImages(books);
 
@@ -225,7 +242,7 @@ export default function BookPicker() {
         userId,
         shelf: settings.shelf,
         enrichSeries: settings.skipSequels,
-        enrichGenres: settings.filterGenres,
+        enrichGenres,
         fresh: true,
       });
       queryClient.setQueryData(
@@ -233,7 +250,7 @@ export default function BookPicker() {
           userId,
           shelf: settings.shelf,
           enrichSeries: settings.skipSequels,
-          enrichGenres: settings.filterGenres,
+          enrichGenres,
         }),
         freshBooks
       );
