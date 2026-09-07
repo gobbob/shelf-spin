@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import BookCard from "@/components/BookCard";
 import SettingsPanel from "@/components/SettingsPanel";
 import ShelfLoader from "@/components/ShelfLoader";
-import { filterByGenre, pruneSelectedGenres } from "@/lib/genres";
+import { filterByGenre, pruneSelectedGenres, shelfGenres } from "@/lib/genres";
 import {
   clearProfiles,
   loadProfiles,
@@ -78,6 +78,10 @@ export default function BookPicker() {
 
   const books = booksQuery.data ?? EMPTY_BOOKS;
   const loading = booksQuery.isLoading;
+  const genresLoading =
+    settings.filterGenres &&
+    shelfGenres(books).length === 0 &&
+    booksQuery.isFetching;
   const error =
     booksQuery.error instanceof Error ? booksQuery.error.message : null;
 
@@ -105,6 +109,9 @@ export default function BookPicker() {
     eligibleBooks.length === 0;
 
   const emptyPoolMessage = useMemo(() => {
+    if (genresLoading) {
+      return "Loading genre metadata…";
+    }
     if (genreSelectionRequired) {
       return "Select at least one genre in Settings to spin.";
     }
@@ -117,6 +124,7 @@ export default function BookPicker() {
     return null;
   }, [
     eligibleBooks.length,
+    genresLoading,
     genreSelectionRequired,
     settings.filterGenres,
   ]);
@@ -416,6 +424,7 @@ export default function BookPicker() {
         settings={settings}
         onChange={updateSettings}
         books={books}
+        genresLoading={genresLoading}
         customShelf={customShelf}
         onCustomShelfChange={setCustomShelf}
       />

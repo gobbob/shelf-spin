@@ -14,6 +14,7 @@ interface SettingsPanelProps {
   settings: AppSettings;
   onChange: (settings: AppSettings) => void;
   books: Book[];
+  genresLoading: boolean;
   customShelf: string;
   onCustomShelfChange: (value: string) => void;
 }
@@ -24,6 +25,7 @@ export default function SettingsPanel({
   settings,
   onChange,
   books,
+  genresLoading,
   customShelf,
   onCustomShelfChange,
 }: SettingsPanelProps) {
@@ -147,19 +149,22 @@ export default function SettingsPanel({
                   })
                 }
                 className="mt-0.5 size-4 accent-accent"
-                disabled={genres.length === 0}
+                disabled={genresLoading}
               />
               <span>
                 <span className="font-medium">Limit spin to selected genres</span>
                 <span className="mt-1 block text-muted">
                   Only books tagged with at least one chosen genre can be picked.
+                  Fetches genre tags from Goodreads when enabled.
                 </span>
               </span>
             </label>
 
-            {genres.length === 0 ? (
+            {settings.filterGenres && genresLoading ? (
+              <p className="mt-3 text-xs text-muted">Loading genre metadata…</p>
+            ) : settings.filterGenres && genres.length === 0 ? (
               <p className="mt-3 text-xs text-muted">
-                Genre metadata is not available for books on this shelf yet.
+                Could not load genre metadata. Try refreshing the shelf.
               </p>
             ) : settings.filterGenres ? (
               <div className="mt-3 max-h-40 space-y-2 overflow-y-auto border-t border-border pt-3">
