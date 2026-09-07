@@ -1,10 +1,11 @@
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import BookCard from "@/components/BookCard";
 import SettingsPanel from "@/components/SettingsPanel";
 import ShelfLoader from "@/components/ShelfLoader";
+import SpinPromptCard from "@/components/SpinPromptCard";
 import {
   filterByGenre,
   pruneSelectedGenres,
@@ -17,7 +18,7 @@ import {
   saveProfile,
   type SavedProfile,
 } from "@/lib/profiles";
-import { preloadCoverImages } from "@/lib/preload";
+import { preloadCoverImages, type CoverSize } from "@/lib/preload";
 import {
   booksQueryKey,
   fetchBooks,
@@ -52,6 +53,7 @@ export default function BookPicker() {
   const [savedProfiles, setSavedProfiles] = useState<SavedProfile[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [genresEnriched, setGenresEnriched] = useState(false);
+  const [coverBox, setCoverBox] = useState<CoverSize | null>(null);
 
   const enrichGenres = settings.filterGenres || genresEnriched;
 
@@ -73,6 +75,7 @@ export default function BookPicker() {
       }),
     enabled: Boolean(userId),
     staleTime: 60 * 60 * 1000,
+    placeholderData: keepPreviousData,
   });
 
   const profileQuery = useQuery({
@@ -84,7 +87,8 @@ export default function BookPicker() {
   });
 
   const books = booksQuery.data ?? EMPTY_BOOKS;
-  const loading = booksQuery.isLoading;
+  const shelfLoading = booksQuery.isPending && books.length === 0;
+  const shelfFetching = booksQuery.isFetching && books.length > 0;
   const genresLoading =
     settings.filterGenres &&
     shelfGenres(books).length === 0 &&
@@ -165,6 +169,7 @@ export default function BookPicker() {
 
   useEffect(() => {
     setGenresEnriched(false);
+    setCoverBox(null);
   }, [userId, settings.shelf, settings.skipSequels]);
 
   useEffect(() => {
@@ -190,6 +195,7 @@ export default function BookPicker() {
     setSettings(next);
     saveSettings(next);
     setPicked(null);
+    setCoverBox(null);
   }, []);
 
   const connectProfile = useCallback((id: string, name: string) => {
@@ -267,7 +273,11 @@ export default function BookPicker() {
     setPicked(null);
 
     try {
-      await runSpinAnimation(eligibleBooks, (book) => setPicked(book));
+      await runSpinAnimation(eligibleBooks, (book) => setPicked(book), {
+        onCoverSpace: (space) => {
+          if (space) setCoverBox(space);
+        },
+      });
     } finally {
       setSpinning(false);
     }
@@ -352,7 +362,7 @@ export default function BookPicker() {
               Load shelf
             </button>
           </form>
-        ) : loading ? (
+        ) : shelfLoading ? (
           <ShelfLoader shelf={shelfLabel(settings.shelf)} />
         ) : error && books.length === 0 ? (
           <div className="w-full rounded-2xl border border-border bg-card p-6 text-center">
@@ -371,13 +381,17 @@ export default function BookPicker() {
         ) : (
           <>
             {picked ? (
-              <BookCard book={picked} showLink={!spinning} />
+              <BookCard
+                book={picked}
+                settled={!spinning}
+                coverBox={coverBox}
+              />
             ) : (
-              <div
-                className="flex h-44 w-full items-center justify-center rounded-2xl border border-dashed border-border bg-card/50 sm:h-52"
-              >
-                <p className="text-muted">Press the button to spin!</p>
-              </div>
+              <SpinPromptCard coverBox={coverBox} />
+            )}
+
+            {shelfFetching && (
+              <p className="text-center text-xs text-muted">Updating shelf…</p>
             )}
 
             <button
@@ -413,7 +427,7 @@ export default function BookPicker() {
         <footer className="mt-4 flex flex-wrap justify-center gap-4 text-center sm:mt-5 sm:gap-6">
           <button
             onClick={refreshShelf}
-            disabled={loading || refreshing}
+            disabled={shelfLoading || shelfFetching || refreshing}
             className="text-sm text-muted underline-offset-2 hover:underline disabled:opacity-50"
           >
             Refresh shelf
