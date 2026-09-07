@@ -10,3 +10,4 @@ export function extractUserId(input: string): string | null {
 }
 
 export const USER_ID_STORAGE_KEY = "shelf-spin-user-id";
+export const FILTER_SEQUELS_STORAGE_KEY = "shelf-spin-filter-sequels";

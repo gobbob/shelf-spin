@@ -1,5 +1,6 @@
 # dependencies
 /node_modules
+/package-lock.json
 /.pnp
 .pnp.*
 .yarn/*
@@ -31,6 +32,7 @@ yarn-error.log*
 # env files
 .env*.local
 .npmrc
+.npmrc.local
 
 # vercel
 .vercel
@@ -38,3 +40,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# spec kit / local tooling
+.venv-specify/

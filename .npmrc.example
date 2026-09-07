@@ -1,0 +1,2 @@
+registry=https://artifactory.tools.roku.com/artifactory/api/npm/roku
+progress=true

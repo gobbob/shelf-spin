@@ -1,26 +1,76 @@
 import { XMLParser } from "fast-xml-parser";
+import { resolveCoverUrl } from "./covers";
+import { parseSeriesFromTitle, displayTitle } from "./sequels";
+import { enrichBooksMissingSeries } from "./seriesEnrichment";
+import { textContent } from "./xml";
 import type { Book } from "./types";
 
 const parser = new XMLParser({
   ignoreAttributes: false,
   attributeNamePrefix: "@_",
+  trimValues: true,
 });
 
+const PAGE_SIZE = 100;
+const MAX_PAGES = 50;
+
 interface RssItem {
-  title?: string;
-  author_name?: string;
-  link?: string;
-  book_image_url?: string;
-  book_id?: string;
+  title?: unknown;
+  author_name?: unknown;
+  link?: unknown;
+  book_image_url?: unknown;
+  book_medium_image_url?: unknown;
+  book_large_image_url?: unknown;
+  book_id?: unknown;
 }
 
-export async function fetchWantToReadFromRss(userId: string): Promise<Book[]> {
-  const url = `https://www.goodreads.com/review/list_rss/${userId}?shelf=to-read`;
+function parseRssItems(xml: string): Book[] {
+  const parsed = parser.parse(xml);
+  const items: RssItem[] = parsed?.rss?.channel?.item ?? [];
+  const itemList = Array.isArray(items) ? items : items ? [items] : [];
+
+  return itemList.flatMap((item) => {
+    const rawTitle = textContent(item.title);
+    if (!rawTitle) return [];
+
+    const author = textContent(item.author_name) || "Unknown author";
+    const goodreadsUrl = textContent(item.link);
+    const coverUrl = resolveCoverUrl(
+      item.book_large_image_url,
+      item.book_medium_image_url,
+      item.book_image_url
+    );
+    const id = textContent(item.book_id) || rawTitle;
+
+    const series = parseSeriesFromTitle(rawTitle);
+
+    return [
+      {
+        id,
+        title: displayTitle(rawTitle),
+        rssTitle: rawTitle,
+        author,
+        coverUrl,
+        goodreadsUrl,
+        seriesName: series?.seriesName,
+        seriesPosition: series?.seriesPosition,
+      } satisfies Book,
+    ];
+  });
+}
+
+async function fetchRssPage(
+  userId: string,
+  shelf: string,
+  page: number,
+  fresh = false
+): Promise<Book[]> {
+  const url = `https://www.goodreads.com/review/list_rss/${userId}?shelf=${encodeURIComponent(shelf)}&page=${page}`;
   const response = await fetch(url, {
     headers: {
       "User-Agent": "ShelfSpin/1.0 (personal book picker)",
     },
-    next: { revalidate: 3600 },
+    ...(fresh ? { cache: "no-store" } : { next: { revalidate: 3600 } }),
   });
 
   if (!response.ok) {
@@ -30,27 +80,40 @@ export async function fetchWantToReadFromRss(userId: string): Promise<Book[]> {
   }
 
   const xml = await response.text();
-  const parsed = parser.parse(xml);
-  const items: RssItem[] = parsed?.rss?.channel?.item ?? [];
-  const itemList = Array.isArray(items) ? items : [items];
+  return parseRssItems(xml);
+}
 
-  return itemList.flatMap((item) => {
-    const title = item.title?.trim();
-    if (!title) return [];
+export async function fetchShelfFromRss(
+  userId: string,
+  shelf = "to-read",
+  enrichSeries = true,
+  fresh = false
+): Promise<Book[]> {
+  const byId = new Map<string, Book>();
+  let page = 1;
 
-    const author = item.author_name?.trim() || "Unknown author";
-    const goodreadsUrl = item.link?.trim();
-    const coverUrl = item.book_image_url?.trim();
-    const id = item.book_id?.toString() || title;
+  while (page <= MAX_PAGES) {
+    const books = await fetchRssPage(userId, shelf, page, fresh);
 
-    return [
-      {
-        id,
-        title,
-        author,
-        coverUrl,
-        goodreadsUrl,
-      } satisfies Book,
-    ];
-  });
+    for (const book of books) {
+      byId.set(book.id, book);
+    }
+
+    if (books.length < PAGE_SIZE) break;
+    page++;
+  }
+
+  const books = Array.from(byId.values());
+  if (!enrichSeries) return books;
+
+  try {
+    return await enrichBooksMissingSeries(books);
+  } catch {
+    return books;
+  }
+}
+
+/** @deprecated use fetchShelfFromRss */
+export async function fetchWantToReadFromRss(userId: string): Promise<Book[]> {
+  return fetchShelfFromRss(userId, "to-read");
 }

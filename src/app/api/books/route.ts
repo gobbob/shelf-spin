@@ -1,12 +1,17 @@
 import { NextResponse } from "next/server";
-import { fetchWantToReadFromRss } from "@/lib/goodreads";
+import { fetchShelfFromRss } from "@/lib/goodreads";
 import { extractUserId } from "@/lib/userId";
+
+export const maxDuration = 30;
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const userIdParam = searchParams.get("userId");
   const envUserId = process.env.GOODREADS_USER_ID;
   const userId = extractUserId(userIdParam || "") || envUserId;
+  const shelf = searchParams.get("shelf")?.trim() || "to-read";
+  const enrichSeries = searchParams.get("enrichSeries") !== "false";
+  const fresh = searchParams.get("fresh") === "true";
 
   if (!userId) {
     return NextResponse.json(
@@ -18,9 +23,10 @@ export async function GET(request: Request) {
   }
 
   try {
-    const books = await fetchWantToReadFromRss(userId);
+    const books = await fetchShelfFromRss(userId, shelf, enrichSeries, fresh);
     return NextResponse.json({
       count: books.length,
+      shelf,
       books,
     });
   } catch (error) {
