@@ -20,8 +20,8 @@ curl -s "http://localhost:3000/api/books?userId=YOUR_ID&shelf=to-read&enrichGenr
 ## 2. Settings UI
 
 1. Open app → load shelf → **Settings**
-2. Enable **Limit spin to selected genres**
-3. Confirm genre checklist shows genres from your shelf
+2. Enable **Limit spin to selected genres** (genres load from Goodreads on first enable)
+3. Confirm genre checklist appears after metadata loads
 4. Select one genre → **Done**
 5. Eligible count on main screen should drop
 

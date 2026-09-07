@@ -70,7 +70,7 @@ The user sees clear feedback while the shelf loads or when Goodreads is unreacha
 
 - **SC-001**: Spin completes in under 5 seconds on a typical shelf.
 - **SC-002**: Sequel filter matches unit tests (e.g. Windy City volumes 3–5 → only #3 eligible).
-- **SC-003**: Production deploy succeeds on Vercel without Roku npm registry.
+- **SC-003**: Production deploy succeeds on Vercel with public npm registry.
 
 ## Assumptions
 
