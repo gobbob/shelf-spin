@@ -174,3 +174,71 @@ export async function analyzeSeriesGaps(
 }
 
 export { ALL_SHELF_FEED, partitionAllFeedBooks };
+
+export function extractDiscoveredShelves(books: Book[]): string[] {
+  const names = new Set<string>();
+  for (const book of books) {
+    for (const shelf of book.shelves ?? []) {
+      const trimmed = shelf.trim();
+      if (trimmed) names.add(trimmed);
+    }
+  }
+  return Array.from(names).sort((a, b) => a.localeCompare(b));
+}
+
+export async function fetchAllShelfBooksForExclusion(
+  userId: string,
+  useAllShelfFeed = true,
+  fresh = false,
+  fetchers: GoodreadsShelfFetchers = defaultFetchers
+): Promise<{ books: Book[]; source: ShelfAggregateSource }> {
+  if (useAllShelfFeed) {
+    try {
+      const allBooks = await fetchers.fetchAllShelfFeed(userId, fresh);
+      const hasShelfMetadata = allBooks.some((book) => book.shelves?.length);
+      if (allBooks.length > 0 && hasShelfMetadata) {
+        return { books: allBooks, source: "all-feed" };
+      }
+    } catch {
+      // fall through
+    }
+  }
+
+  const shelves = ["to-read", "read", "currently-reading"];
+  const fetched = await Promise.all(
+    shelves.map((shelf) => fetchers.fetchShelfFromRssLight(userId, shelf, fresh))
+  );
+  const byId = new Map<string, Book>();
+  for (const shelfBooks of fetched) {
+    for (const book of shelfBooks) {
+      byId.set(book.id, book);
+    }
+  }
+  return { books: Array.from(byId.values()), source: "multi-shelf" };
+}
+
+export async function fetchTasteShelfBooks(
+  userId: string,
+  tasteShelves: string[],
+  fresh = false,
+  fetchers: GoodreadsShelfFetchers = defaultFetchers
+): Promise<Book[]> {
+  const uniqueShelves = [
+    ...new Set(tasteShelves.map((s) => s.trim()).filter(Boolean)),
+  ];
+  if (uniqueShelves.length === 0) return [];
+
+  const fetched = await Promise.all(
+    uniqueShelves.map((shelf) =>
+      fetchers.fetchShelfFromRssLight(userId, shelf, fresh)
+    )
+  );
+
+  const byId = new Map<string, Book>();
+  for (const shelfBooks of fetched) {
+    for (const book of shelfBooks) {
+      byId.set(book.id, book);
+    }
+  }
+  return Array.from(byId.values());
+}

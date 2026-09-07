@@ -60,6 +60,63 @@ export async function seedConnectedUser(
   );
 }
 
+export const MOCK_DISCOVER_BOOKS = [
+  {
+    id: "openlibrary:OL1W",
+    source: "openlibrary" as const,
+    title: "Starsight",
+    author: "Brandon Sanderson",
+    coverUrl: "https://covers.openlibrary.org/b/id/1-M.jpg",
+    subjects: ["fantasy"],
+    score: 0.95,
+    reasons: ["Matches Fantasy — 40% of your reads"],
+    goodreadsSearchUrl:
+      "https://www.goodreads.com/search?q=Starsight+Brandon+Sanderson",
+  },
+  {
+    id: "openlibrary:OL2W",
+    source: "openlibrary" as const,
+    title: "Skyward",
+    author: "Brandon Sanderson",
+    coverUrl: "https://covers.openlibrary.org/b/id/2-M.jpg",
+    subjects: ["science_fiction"],
+    score: 0.8,
+    reasons: ["Suggested from your reading history"],
+    goodreadsSearchUrl:
+      "https://www.goodreads.com/search?q=Skyward+Brandon+Sanderson",
+  },
+];
+
+export async function mockDiscoverApi(
+  page: Page,
+  options: {
+    recommendations?: typeof MOCK_DISCOVER_BOOKS;
+    bookCount?: number;
+  } = {}
+) {
+  const recommendations = options.recommendations ?? MOCK_DISCOVER_BOOKS;
+  const bookCount = options.bookCount ?? 12;
+
+  await page.route("**/api/discover?**", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        recommendations,
+        tasteSummary: {
+          topGenres: ["Fantasy"],
+          topAuthors: ["Brandon Sanderson"],
+          bookCount,
+        },
+        excludedCount: 50,
+        discoveredShelves: ["read", "currently-reading", "to-read"],
+        source: "openlibrary",
+        cacheHit: false,
+      }),
+    });
+  });
+}
+
 export async function mockShelfApis(
   page: Page,
   options: {

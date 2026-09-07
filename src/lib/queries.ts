@@ -1,4 +1,4 @@
-import type { Book } from "./types";
+import type { Book, DiscoverResponse } from "./types";
 
 type BooksResponse = {
   count: number;
@@ -149,6 +149,71 @@ export async function fetchSeriesGaps({
 
   if (!res.ok) {
     throw new Error(data.error || "Could not check series gaps.");
+  }
+
+  return data;
+}
+
+export type DiscoverQueryParams = {
+  userId: string;
+  tasteShelves: string[];
+  manualConstellations: string[];
+  dismissedBookIds: string[];
+  fresh?: boolean;
+  limit?: number;
+};
+
+export const discoverQueryKey = ({
+  userId,
+  tasteShelves,
+  manualConstellations,
+  dismissedBookIds,
+}: DiscoverQueryParams) =>
+  [
+    "discover",
+    userId,
+    tasteShelves.join("|"),
+    manualConstellations.join("|"),
+    dismissedBookIds.join("|"),
+  ] as const;
+
+export async function fetchDiscover({
+  userId,
+  tasteShelves,
+  manualConstellations,
+  dismissedBookIds,
+  fresh = false,
+  limit = 20,
+}: DiscoverQueryParams): Promise<DiscoverResponse> {
+  const params = new URLSearchParams({
+    userId,
+    tasteShelves: tasteShelves.join(","),
+    constellations: manualConstellations.join(","),
+    dismissed: dismissedBookIds.join(","),
+    fresh: fresh ? "true" : "false",
+    limit: String(limit),
+  });
+
+  const res = await fetch(`/api/discover?${params}`, {
+    cache: fresh ? "no-store" : "default",
+  });
+  const body = await res.text();
+
+  let data: DiscoverResponse & { error?: string };
+  try {
+    data = JSON.parse(body) as DiscoverResponse & {
+      error?: string;
+    };
+  } catch {
+    throw new Error(
+      res.ok
+        ? "Server returned an invalid response."
+        : `Server error (${res.status}). Try refreshing the page.`
+    );
+  }
+
+  if (!res.ok) {
+    throw new Error(data.error || "Could not load recommendations.");
   }
 
   return data;

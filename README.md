@@ -47,6 +47,7 @@ Without Redis, enrichment still works but Goodreads book pages are fetched more 
 ## Features
 
 - **Spin** — shuffle animation picks a random eligible book.
+- **Stargaze** — discover mode with a night-sky theme; suggests new books from Open Library based on your reading taste.
 - **Shelves** — Want to Read, Currently Reading, Read, or a custom shelf name.
 - **Saved profiles** — switch between Goodreads accounts in the browser.
 - **Skip sequels** — hide later volumes when an earlier book in the same series is on the shelf.
@@ -62,6 +63,7 @@ Without Redis, enrichment still works but Goodreads book pages are fetched more 
 | `npm run build` | Production build (`.next`) |
 | `npm test` | Unit tests (`src/lib/**/*.test.ts`) |
 | `npm run test:e2e` | Playwright browser tests (`e2e/`) |
+| `npm run test:e2e -- e2e/stargaze.spec.ts` | Stargaze mode e2e tests |
 | `npm run clean` | Remove `.next` and `.next-dev` |
 
 ## Deploy to Vercel

@@ -1,5 +1,7 @@
+import ShelfMultiSelect from "@/components/ShelfMultiSelect";
 import {
   type AppSettings,
+  mergeShelfChoices,
   SHELF_OPTIONS,
   type ShelfId,
   shelfLabel,
@@ -42,6 +44,10 @@ export default function SettingsPanel({
   const hiddenSequels = settings.skipSequels ? countFilteredSequels(books) : 0;
   const isCustomShelf = !SHELF_OPTIONS.some((o) => o.value === settings.shelf);
   const genres = shelfGenres(books);
+  const shelfChoices = mergeShelfChoices(
+    discoveredShelves,
+    settings.consumedShelves
+  );
 
   const toggleGenre = (genre: string) => {
     const selected = settings.selectedGenres.includes(genre)
@@ -147,30 +153,25 @@ export default function SettingsPanel({
 
           {settings.skipSequels && (
             <div className="space-y-3 rounded-xl border border-border px-4 py-3 text-sm">
-              <label className="block">
+              <div>
                 <span className="mb-2 block font-medium">
                   Shelves that count as read
                 </span>
-                <input
-                  type="text"
-                  value={settings.consumedShelves.join(", ")}
-                  onChange={(e) =>
-                    onChange({
-                      ...settings,
-                      consumedShelves: e.target.value
-                        .split(",")
-                        .map((shelf) => shelf.trim())
-                        .filter(Boolean),
-                    })
+                <ShelfMultiSelect
+                  shelves={shelfChoices}
+                  selected={settings.consumedShelves}
+                  onChange={(consumedShelves) =>
+                    onChange({ ...settings, consumedShelves })
                   }
-                  placeholder="read, currently-reading"
-                  className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm outline-none focus:border-accent"
                 />
-                <span className="mt-1 block text-xs text-muted">
-                  Comma-separated Goodreads shelf names used to detect missing
-                  volumes before your spin shelf.
+                <span className="mt-2 block text-xs text-muted">
+                  Used to detect missing volumes before your spin shelf. Tap to
+                  toggle.
+                  {seriesGapsSource === "all-feed" && discoveredShelves.length > 0
+                    ? " Shelves from your Goodreads #ALL# feed."
+                    : ""}
                 </span>
-              </label>
+              </div>
 
               <label className="flex cursor-pointer items-start gap-3">
                 <input
@@ -192,15 +193,6 @@ export default function SettingsPanel({
                   </span>
                 </span>
               </label>
-
-              {discoveredShelves.length > 0 && (
-                <p className="text-xs text-muted">
-                  Shelves seen
-                  {seriesGapsSource === "all-feed" ? " (#ALL#)" : ""}:{" "}
-                  {discoveredShelves.slice(0, 8).join(", ")}
-                  {discoveredShelves.length > 8 ? "…" : ""}
-                </p>
-              )}
 
               {seriesGaps.length > 0 && (
                 <ul className="space-y-1 border-t border-border pt-3 text-xs text-muted">

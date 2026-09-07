@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "NEXT_DIST_DIR=.next-dev next dev --turbopack",
+    "dev:watch": "bash scripts/dev-watch.sh",
     "dev:clean": "rm -rf .next-dev && NEXT_DIST_DIR=.next-dev next dev --turbopack",
     "clean": "rm -rf .next .next-dev",
     "build": "next build",

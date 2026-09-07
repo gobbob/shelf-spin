@@ -1,5 +1,5 @@
-import BookPicker from "@/components/BookPicker";
+import App from "@/components/App";
 
 export default function Home() {
-  return <BookPicker />;
+  return <App />;
 }

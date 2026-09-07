@@ -42,7 +42,11 @@ import { parseProfileInput, USER_ID_STORAGE_KEY } from "@/lib/userId";
 
 const EMPTY_BOOKS: Book[] = [];
 
-export default function BookPicker() {
+interface BookPickerProps {
+  onUserIdChange?: (userId: string | null) => void;
+}
+
+export default function BookPicker({ onUserIdChange }: BookPickerProps = {}) {
   const queryClient = useQueryClient();
   const [userId, setUserId] = useState<string | null>(null);
   const [inputValue, setInputValue] = useState("");
@@ -167,6 +171,10 @@ export default function BookPicker() {
     genreSelectionRequired,
     settings.filterGenres,
   ]);
+
+  useEffect(() => {
+    onUserIdChange?.(userId);
+  }, [userId, onUserIdChange]);
 
   useEffect(() => {
     const stored = localStorage.getItem(USER_ID_STORAGE_KEY);

@@ -13,6 +13,45 @@ export interface Book {
   shelves?: string[];
 }
 
+export type DiscoverSource = "openlibrary";
+
+export interface DiscoverBook {
+  id: string;
+  source: DiscoverSource;
+  title: string;
+  author: string;
+  coverUrl?: string;
+  subjects?: string[];
+  isbn?: string;
+  score: number;
+  reasons: string[];
+  goodreadsSearchUrl: string;
+}
+
+export interface TasteSummary {
+  topGenres: string[];
+  topAuthors: string[];
+  bookCount: number;
+}
+
+export interface DiscoverResponse {
+  recommendations: DiscoverBook[];
+  tasteSummary: TasteSummary;
+  excludedCount: number;
+  source: DiscoverSource;
+  discoveredShelves?: string[];
+  cacheHit?: boolean;
+  error?: string;
+}
+
+export interface TasteProfile {
+  genres: Record<string, number>;
+  authors: Record<string, number>;
+  bookCount: number;
+  topGenres: string[];
+  topAuthors: string[];
+}
+
 export function pickRandomBook(books: Book[]): Book | null {
   if (books.length === 0) return null;
   return books[Math.floor(Math.random() * books.length)];
