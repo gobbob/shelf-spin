@@ -4,6 +4,7 @@ import {
   type ShelfId,
   shelfLabel,
 } from "@/lib/settings";
+import { shelfGenres } from "@/lib/genres";
 import { countFilteredSequels } from "@/lib/sequels";
 import type { Book } from "@/lib/types";
 
@@ -30,6 +31,14 @@ export default function SettingsPanel({
 
   const hiddenSequels = settings.skipSequels ? countFilteredSequels(books) : 0;
   const isCustomShelf = !SHELF_OPTIONS.some((o) => o.value === settings.shelf);
+  const genres = shelfGenres(books);
+
+  const toggleGenre = (genre: string) => {
+    const selected = settings.selectedGenres.includes(genre)
+      ? settings.selectedGenres.filter((g) => g !== genre)
+      : [...settings.selectedGenres, genre];
+    onChange({ ...settings, selectedGenres: selected });
+  };
 
   return (
     <div
@@ -125,6 +134,52 @@ export default function SettingsPanel({
               </span>
             </span>
           </label>
+
+          <div className="rounded-xl border border-border px-4 py-3 text-sm">
+            <label className="flex cursor-pointer items-start gap-3">
+              <input
+                type="checkbox"
+                checked={settings.filterGenres}
+                onChange={(e) =>
+                  onChange({
+                    ...settings,
+                    filterGenres: e.target.checked,
+                  })
+                }
+                className="mt-0.5 size-4 accent-accent"
+                disabled={genres.length === 0}
+              />
+              <span>
+                <span className="font-medium">Limit spin to selected genres</span>
+                <span className="mt-1 block text-muted">
+                  Only books tagged with at least one chosen genre can be picked.
+                </span>
+              </span>
+            </label>
+
+            {genres.length === 0 ? (
+              <p className="mt-3 text-xs text-muted">
+                Genre metadata is not available for books on this shelf yet.
+              </p>
+            ) : settings.filterGenres ? (
+              <div className="mt-3 max-h-40 space-y-2 overflow-y-auto border-t border-border pt-3">
+                {genres.map((genre) => (
+                  <label
+                    key={genre}
+                    className="flex cursor-pointer items-center gap-2 text-sm"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={settings.selectedGenres.includes(genre)}
+                      onChange={() => toggleGenre(genre)}
+                      className="size-4 accent-accent"
+                    />
+                    {genre}
+                  </label>
+                ))}
+              </div>
+            ) : null}
+          </div>
 
           <p className="rounded-xl bg-background px-4 py-3 text-xs text-muted">
             Currently loading: <strong>{shelfLabel(settings.shelf)}</strong>

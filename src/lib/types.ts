@@ -8,6 +8,7 @@ export interface Book {
   seriesName?: string;
   seriesPosition?: number;
   seriesId?: string;
+  genres?: string[];
 }
 
 export function pickRandomBook(books: Book[]): Book | null {

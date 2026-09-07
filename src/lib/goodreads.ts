@@ -1,6 +1,7 @@
 import { XMLParser } from "fast-xml-parser";
 import { resolveCoverUrl } from "./covers";
 import { parseSeriesFromTitle, displayTitle } from "./sequels";
+import { enrichBooksWithGenres } from "./genreEnrichment";
 import { enrichBooksMissingSeries } from "./seriesEnrichment";
 import { textContent } from "./xml";
 import type { Book } from "./types";
@@ -87,7 +88,8 @@ export async function fetchShelfFromRss(
   userId: string,
   shelf = "to-read",
   enrichSeries = true,
-  fresh = false
+  fresh = false,
+  enrichGenres = true
 ): Promise<Book[]> {
   const byId = new Map<string, Book>();
   let page = 1;
@@ -103,11 +105,20 @@ export async function fetchShelfFromRss(
     page++;
   }
 
-  const books = Array.from(byId.values());
-  if (!enrichSeries) return books;
+  let books = Array.from(byId.values());
+
+  if (enrichSeries) {
+    try {
+      books = await enrichBooksMissingSeries(books);
+    } catch {
+      // keep RSS-only series hints
+    }
+  }
+
+  if (!enrichGenres) return books;
 
   try {
-    return await enrichBooksMissingSeries(books);
+    return await enrichBooksWithGenres(books);
   } catch {
     return books;
   }

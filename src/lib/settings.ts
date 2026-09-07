@@ -9,11 +9,15 @@ export type ShelfId = (typeof SHELF_OPTIONS)[number]["value"] | string;
 export interface AppSettings {
   shelf: ShelfId;
   skipSequels: boolean;
+  filterGenres: boolean;
+  selectedGenres: string[];
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
   shelf: "to-read",
   skipSequels: true,
+  filterGenres: false,
+  selectedGenres: [],
 };
 
 export const SETTINGS_STORAGE_KEY = "shelf-spin-settings";
@@ -26,6 +30,10 @@ export function loadSettings(): AppSettings {
     return {
       shelf: parsed.shelf ?? DEFAULT_SETTINGS.shelf,
       skipSequels: parsed.skipSequels ?? DEFAULT_SETTINGS.skipSequels,
+      filterGenres: parsed.filterGenres ?? DEFAULT_SETTINGS.filterGenres,
+      selectedGenres: Array.isArray(parsed.selectedGenres)
+        ? parsed.selectedGenres.filter((g): g is string => typeof g === "string")
+        : DEFAULT_SETTINGS.selectedGenres,
     };
   } catch {
     return DEFAULT_SETTINGS;

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import BookCard from "@/components/BookCard";
 import SettingsPanel from "@/components/SettingsPanel";
 import ShelfLoader from "@/components/ShelfLoader";
+import { filterByGenre, pruneSelectedGenres } from "@/lib/genres";
 import { preloadCoverImages } from "@/lib/preload";
 import {
   type AppSettings,
@@ -37,16 +38,45 @@ export default function BookPicker() {
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
 
-  const eligibleBooks = useMemo(
-    () =>
-      settings.skipSequels ? excludeSequelsOnShelf(books) : books,
+  const sequelFilteredBooks = useMemo(
+    () => (settings.skipSequels ? excludeSequelsOnShelf(books) : books),
     [books, settings.skipSequels]
   );
 
-  const sequelCount = useMemo(
-    () => books.length - eligibleBooks.length,
-    [books.length, eligibleBooks.length]
+  const eligibleBooks = useMemo(
+    () => filterByGenre(sequelFilteredBooks, settings),
+    [sequelFilteredBooks, settings]
   );
+
+  const sequelCount = useMemo(
+    () => books.length - sequelFilteredBooks.length,
+    [books.length, sequelFilteredBooks.length]
+  );
+
+  const genreSelectionRequired =
+    settings.filterGenres && settings.selectedGenres.length === 0;
+
+  const spinDisabled =
+    spinning ||
+    genreSelectionRequired ||
+    eligibleBooks.length === 0;
+
+  const emptyPoolMessage = useMemo(() => {
+    if (genreSelectionRequired) {
+      return "Select at least one genre in Settings to spin.";
+    }
+    if (settings.filterGenres && eligibleBooks.length === 0) {
+      return "No books match your genre filter. Try different genres or turn off the filter in Settings.";
+    }
+    if (eligibleBooks.length === 0) {
+      return "No books are eligible to spin. Check your filters in Settings.";
+    }
+    return null;
+  }, [
+    eligibleBooks.length,
+    genreSelectionRequired,
+    settings.filterGenres,
+  ]);
 
   useEffect(() => {
     const stored = localStorage.getItem(USER_ID_STORAGE_KEY);
@@ -78,6 +108,7 @@ export default function BookPicker() {
           userId: id,
           shelf,
           enrichSeries: enrichSeries ? "true" : "false",
+          enrichGenres: "true",
           fresh: fresh ? "true" : "false",
         });
         const res = await fetch(`/api/books?${params}`, {
@@ -106,6 +137,17 @@ export default function BookPicker() {
 
         setBooks(data.books);
         preloadCoverImages(data.books);
+
+        setSettings((current) => {
+          const pruned = pruneSelectedGenres(
+            current.selectedGenres,
+            data.books
+          );
+          if (pruned.length === current.selectedGenres.length) return current;
+          const next = { ...current, selectedGenres: pruned };
+          saveSettings(next);
+          return next;
+        });
       } catch {
         setError("Failed to connect to the server. Is the dev server running?");
         setBooks([]);
@@ -144,7 +186,7 @@ export default function BookPicker() {
   };
 
   const spin = async () => {
-    if (eligibleBooks.length === 0 || spinning) return;
+    if (spinDisabled) return;
     setSpinning(true);
     setPicked(null);
 
@@ -232,17 +274,27 @@ export default function BookPicker() {
 
             <button
               onClick={spin}
-              disabled={spinning || eligibleBooks.length === 0}
+              disabled={spinDisabled}
               className="animate-pulse-glow w-full rounded-2xl bg-accent px-6 py-3 text-lg font-semibold text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50 sm:px-8 sm:py-3.5"
             >
               {spinning ? "Spinning…" : "Spin the Shelf"}
             </button>
+
+            {emptyPoolMessage && (
+              <p className="text-center text-sm text-muted">{emptyPoolMessage}</p>
+            )}
 
             <p className="text-center text-sm text-muted">
               {eligibleBooks.length} book{eligibleBooks.length !== 1 ? "s" : ""}{" "}
               eligible on {shelfLabel(settings.shelf)}
               {settings.skipSequels && sequelCount > 0 && (
                 <> · {sequelCount} sequels hidden</>
+              )}
+              {settings.filterGenres && settings.selectedGenres.length > 0 && (
+                <>
+                  {" "}
+                  · genre filter: {settings.selectedGenres.length} selected
+                </>
               )}
             </p>
           </>
