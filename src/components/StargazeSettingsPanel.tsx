@@ -1,8 +1,9 @@
+import { useEffect, useRef } from "react";
 import ConstellationPicker from "@/components/ConstellationPicker";
 import ShelfMultiSelect from "@/components/ShelfMultiSelect";
 import type { StargazeSettings } from "@/lib/stargazeSettings";
 
-interface StargazeSettingsPanelProps {
+type StargazeSettingsPanelProps = {
   open: boolean;
   onClose: () => void;
   settings: StargazeSettings;
@@ -10,7 +11,7 @@ interface StargazeSettingsPanelProps {
   onRefresh: () => void;
   refreshing: boolean;
   availableShelves: string[];
-}
+};
 
 export default function StargazeSettingsPanel({
   open,
@@ -21,18 +22,29 @@ export default function StargazeSettingsPanel({
   refreshing,
   availableShelves,
 }: StargazeSettingsPanelProps) {
-  if (!open) return null;
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Settings"
+    <dialog
+      ref={dialogRef}
+      className="fixed inset-0 m-auto mb-4 max-h-[85dvh] w-[calc(100%_-_2rem)] max-w-lg overflow-y-auto rounded-xl border border-border bg-card p-5 text-foreground backdrop:bg-black/60 sm:mb-auto"
+      aria-labelledby="stargaze-settings-heading"
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
     >
-      <div className="max-h-[85dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-border bg-card p-5 shadow-lg">
+      <div>
         <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-semibold">Settings</h2>
+          <h2 id="stargaze-settings-heading" className="text-lg font-semibold">Settings</h2>
           <button
             type="button"
             onClick={onClose}
@@ -96,6 +108,6 @@ export default function StargazeSettingsPanel({
           </button>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

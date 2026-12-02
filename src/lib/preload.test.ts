@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   aggregateCoverSpace,
   constrainCoverSpace,
+  preloadCoverImages,
 } from "./preload";
 
 describe("aggregateCoverSpace", () => {
@@ -18,6 +19,38 @@ describe("aggregateCoverSpace", () => {
 
   it("returns null for an empty list", () => {
     assert.equal(aggregateCoverSpace([]), null);
+  });
+});
+
+describe("preloadCoverImages", () => {
+  it("warms each unique URL at the requested priority and tolerates failed images", async (t) => {
+    const requests: Array<{ url: string; priority: string; referrerPolicy: string }> = [];
+    const originalImage = Object.getOwnPropertyDescriptor(globalThis, "Image");
+
+    class MockImage {
+      fetchPriority = "auto";
+      referrerPolicy = "";
+      onload?: () => void;
+      onerror?: () => void;
+
+      set src(url: string) {
+        requests.push({ url, priority: this.fetchPriority, referrerPolicy: this.referrerPolicy });
+        if (url === "missing.jpg") this.onerror?.();
+        else this.onload?.();
+      }
+    }
+
+    Object.defineProperty(globalThis, "Image", { configurable: true, value: MockImage });
+    t.after(() => {
+      if (originalImage) Object.defineProperty(globalThis, "Image", originalImage);
+      else Reflect.deleteProperty(globalThis, "Image");
+    });
+
+    await preloadCoverImages([{ coverUrl: "cover.jpg" }, {}, { coverUrl: "cover.jpg" }, { coverUrl: "missing.jpg" }], "low");
+    assert.deepEqual(requests, [
+      { url: "cover.jpg", priority: "low", referrerPolicy: "no-referrer" },
+      { url: "missing.jpg", priority: "low", referrerPolicy: "no-referrer" },
+    ]);
   });
 });
 

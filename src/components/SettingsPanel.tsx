@@ -9,7 +9,6 @@ import {
 import { shelfGenres } from "@/lib/genres";
 import { countFilteredSequels } from "@/lib/sequels";
 import { formatSeriesGap, type SeriesGap } from "@/lib/seriesGaps";
-import type { ShelfAggregateSource } from "@/lib/shelfAggregate";
 import type { Book } from "@/lib/types";
 
 interface SettingsPanelProps {
@@ -20,7 +19,6 @@ interface SettingsPanelProps {
   books: Book[];
   genresLoading: boolean;
   seriesGaps: SeriesGap[];
-  seriesGapsSource?: ShelfAggregateSource;
   discoveredShelves: string[];
   customShelf: string;
   onCustomShelfChange: (value: string) => void;
@@ -34,7 +32,6 @@ export default function SettingsPanel({
   books,
   genresLoading,
   seriesGaps,
-  seriesGapsSource,
   discoveredShelves,
   customShelf,
   onCustomShelfChange,
@@ -167,32 +164,8 @@ export default function SettingsPanel({
                 <span className="mt-2 block text-xs text-muted">
                   Used to detect missing volumes before your spin shelf. Tap to
                   toggle.
-                  {seriesGapsSource === "all-feed" && discoveredShelves.length > 0
-                    ? " Shelves from your Goodreads #ALL# feed."
-                    : ""}
                 </span>
               </div>
-
-              <label className="flex cursor-pointer items-start gap-3">
-                <input
-                  type="checkbox"
-                  checked={settings.useAllShelfFeed}
-                  onChange={(e) =>
-                    onChange({
-                      ...settings,
-                      useAllShelfFeed: e.target.checked,
-                    })
-                  }
-                  className="mt-0.5 size-4 accent-accent"
-                />
-                <span>
-                  <span className="font-medium">Try Goodreads #ALL# feed</span>
-                  <span className="mt-1 block text-muted">
-                    Fetches every shelf in one RSS pass when Goodreads allows
-                    it; falls back to per-shelf feeds.
-                  </span>
-                </span>
-              </label>
 
               {seriesGaps.length > 0 && (
                 <ul className="space-y-1 border-t border-border pt-3 text-xs text-muted">

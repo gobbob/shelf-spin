@@ -1,18 +1,8 @@
-import { Redis } from "@upstash/redis";
+import { getCacheRedis } from "./bookCache";
 import type { DiscoverResponse } from "./types";
-import { isBookCacheConfigured } from "./bookCache";
 
-const CACHE_PREFIX = "shelf-spin:discover:";
+const CACHE_PREFIX = "shelf-spin:discover:v5:";
 const TTL_SECONDS = 24 * 60 * 60;
-
-function getRedis(): Redis | null {
-  if (!isBookCacheConfigured()) return null;
-  try {
-    return Redis.fromEnv();
-  } catch {
-    return null;
-  }
-}
 
 export function discoverCacheKey(hash: string): string {
   return `${CACHE_PREFIX}${hash}`;
@@ -23,12 +13,14 @@ export function hashDiscoverParams(params: {
   tasteShelves: string[];
   constellations: string[];
   dismissed: string[];
+  limit: number;
 }): string {
   const payload = [
     params.userId,
     params.tasteShelves.join("|"),
     params.constellations.join("|"),
     params.dismissed.join("|"),
+    params.limit,
   ].join(":");
   let hash = 0;
   for (let i = 0; i < payload.length; i++) {
@@ -41,7 +33,7 @@ export function hashDiscoverParams(params: {
 export async function getCachedDiscover(
   hash: string
 ): Promise<DiscoverResponse | null> {
-  const redis = getRedis();
+  const redis = getCacheRedis();
   if (!redis) return null;
   return redis.get<DiscoverResponse>(discoverCacheKey(hash));
 }
@@ -50,7 +42,7 @@ export async function setCachedDiscover(
   hash: string,
   response: DiscoverResponse
 ): Promise<void> {
-  const redis = getRedis();
+  const redis = getCacheRedis();
   if (!redis) return;
   await redis.set(discoverCacheKey(hash), response, { ex: TTL_SECONDS });
 }

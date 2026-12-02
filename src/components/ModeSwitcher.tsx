@@ -1,9 +1,9 @@
 import type { AppMode } from "@/lib/mode";
 
-interface ModeSwitcherProps {
+type ModeSwitcherProps = {
   mode: AppMode;
   onChange: (mode: AppMode) => void;
-}
+};
 
 export default function ModeSwitcher({ mode, onChange }: ModeSwitcherProps) {
   return (
@@ -20,7 +20,7 @@ export default function ModeSwitcher({ mode, onChange }: ModeSwitcherProps) {
         onClick={() => onChange("shelf-spin")}
         className={`flex-1 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
           mode === "shelf-spin"
-            ? "bg-accent text-white"
+            ? "bg-accent text-[var(--on-accent)]"
             : "text-muted hover:text-foreground"
         }`}
       >
@@ -34,7 +34,7 @@ export default function ModeSwitcher({ mode, onChange }: ModeSwitcherProps) {
         onClick={() => onChange("stargaze")}
         className={`flex-1 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
           mode === "stargaze"
-            ? "bg-accent text-white"
+            ? "bg-accent text-[var(--on-accent)]"
             : "text-muted hover:text-foreground"
         }`}
       >

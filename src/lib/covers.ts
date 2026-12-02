@@ -1,18 +1,13 @@
 import { pickCoverUrl } from "./xml";
 
-/**
- * Prefer a larger Goodreads cover when only a thumbnail URL is available.
- * Uses _SY475_ when present in RSS large URLs; otherwise strips tiny suffixes.
- */
+const GOODREADS_COVER_SIZE = /^(https?:\/\/(?:[\w-]+\.)?gr-assets\.com\/[^?#]*)\._S([XY])(\d+)_(?=\.[a-z0-9]+(?:[?#]|$))/i;
+
+/** Upgrade Goodreads thumbnails to a bounded rendition for cover preloading. */
 export function bestCoverUrl(url: string): string {
-  if (url.includes("_SY475_") || url.includes("_SX300_")) return url;
-
-  const withoutTiny = url
-    .replace(/\._S[XY]\d+_/gi, ".")
-    .replace(/\._SX\d+_/gi, ".")
-    .replace(/\._SY\d+_/gi, ".");
-
-  return withoutTiny;
+  return url.replace(GOODREADS_COVER_SIZE, (match, path, axis, size) => {
+    const minimumDisplaySize = axis.toUpperCase() === "X" ? 300 : 475;
+    return Number(size) < minimumDisplaySize ? `${path}._SY475_` : match;
+  });
 }
 
 export function resolveCoverUrl(

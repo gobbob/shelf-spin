@@ -9,8 +9,10 @@ export interface Book {
   seriesPosition?: number;
   seriesId?: string;
   genres?: string[];
-  /** Shelf names from Goodreads `#ALL#` RSS (when available). */
+  /** Goodreads shelves associated with the book. */
   shelves?: string[];
+  /** When the book was read or added to a reading shelf (epoch ms). */
+  readAtMs?: number;
 }
 
 export type DiscoverSource = "openlibrary";
@@ -23,9 +25,13 @@ export interface DiscoverBook {
   coverUrl?: string;
   subjects?: string[];
   isbn?: string;
+  firstPublishedYear?: number;
+  blurb?: string;
   score: number;
   reasons: string[];
   goodreadsSearchUrl: string;
+  /** Server/client grouping key for constellation layout. */
+  constellationKey?: string;
 }
 
 export interface TasteSummary {
@@ -50,6 +56,8 @@ export interface TasteProfile {
   bookCount: number;
   topGenres: string[];
   topAuthors: string[];
+  /** Genres weighted toward reads in the last few months. */
+  recentTopGenres: string[];
 }
 
 export function pickRandomBook(books: Book[]): Book | null {

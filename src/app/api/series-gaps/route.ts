@@ -22,7 +22,6 @@ export async function GET(request: Request) {
   const consumedShelves = parseConsumedShelves(
     searchParams.get("consumedShelves")
   );
-  const useAllShelfFeed = searchParams.get("useAllShelfFeed") !== "false";
   const fresh = searchParams.get("fresh") === "true";
 
   if (!userId) {
@@ -37,7 +36,6 @@ export async function GET(request: Request) {
       userId,
       spinShelf,
       consumedShelves,
-      useAllShelfFeed,
       fresh
     );
 

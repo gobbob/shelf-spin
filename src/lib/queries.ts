@@ -82,7 +82,6 @@ export type SeriesGapsQueryParams = {
   userId: string;
   spinShelf: string;
   consumedShelves: string[];
-  useAllShelfFeed: boolean;
   fresh?: boolean;
 };
 
@@ -95,7 +94,7 @@ export type SeriesGapsResponse = {
     missingPositions: number[];
     spinBookTitle: string;
   }>;
-  source: "all-feed" | "multi-shelf";
+  source: "multi-shelf";
   discoveredShelves: string[];
   spinSeriesCount: number;
   consumedSeriesCount: number;
@@ -106,28 +105,24 @@ export const seriesGapsQueryKey = ({
   userId,
   spinShelf,
   consumedShelves,
-  useAllShelfFeed,
 }: SeriesGapsQueryParams) =>
   [
     "series-gaps",
     userId,
     spinShelf,
     consumedShelves.join("|"),
-    useAllShelfFeed,
   ] as const;
 
 export async function fetchSeriesGaps({
   userId,
   spinShelf,
   consumedShelves,
-  useAllShelfFeed,
   fresh = false,
 }: SeriesGapsQueryParams): Promise<SeriesGapsResponse> {
   const params = new URLSearchParams({
     userId,
     spinShelf,
     consumedShelves: consumedShelves.join(","),
-    useAllShelfFeed: useAllShelfFeed ? "true" : "false",
     fresh: fresh ? "true" : "false",
   });
 
@@ -162,6 +157,23 @@ export type DiscoverQueryParams = {
   fresh?: boolean;
   limit?: number;
 };
+
+export const discoverBlurbQueryKey = (work: string | undefined) => ["discover-blurb", work] as const;
+
+export async function fetchDiscoverBlurb(work: string, signal: AbortSignal): Promise<string | null> {
+  const params = new URLSearchParams({ work });
+  const response = await fetch(`/api/discover/blurb?${params}`, { signal });
+  if (!response.ok) throw new Error("Could not load the book blurb.");
+
+  const data = await response.json() as { blurb: string | null };
+  return data.blurb;
+}
+
+export class DiscoverRequestError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
 
 export const discoverQueryKey = ({
   userId,
@@ -213,7 +225,7 @@ export async function fetchDiscover({
   }
 
   if (!res.ok) {
-    throw new Error(data.error || "Could not load recommendations.");
+    throw new DiscoverRequestError(data.error || "Could not load recommendations.", res.status);
   }
 
   return data;

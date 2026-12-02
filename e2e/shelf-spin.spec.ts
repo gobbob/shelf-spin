@@ -43,7 +43,7 @@ test.describe("Shelf Spin", () => {
     await expect(
       page.getByText(/read #3, spin shelf has #5 \(#4 not on your shelves\)/)
     ).toBeVisible();
-    await expect(page.getByText(/Goodreads #ALL# feed/)).toBeVisible();
+    await expect(page.getByText("Checks books on your selected Goodreads shelves.")).toBeVisible();
   });
 
   test("lists gap details in settings when skip sequels is enabled", async ({
@@ -57,7 +57,6 @@ test.describe("Shelf Spin", () => {
     const dialog = page.getByRole("dialog", { name: "Settings" });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByText("Shelves that count as read")).toBeVisible();
-    await expect(dialog.getByText("Try Goodreads #ALL# feed")).toBeVisible();
     await expect(
       dialog.getByText(/#4 not on your shelves/)
     ).toBeVisible();
@@ -74,14 +73,20 @@ test.describe("Shelf Spin", () => {
     await expect(page.getByText(/books eligible on Want to Read/)).toBeVisible();
   });
 
-  test("renders sequel badge on picked book after spin", async ({ page }) => {
+  test("renders the cover and sequel badge on a picked book", async ({ page }) => {
     await seedConnectedUser(page);
     await mockShelfApis(page, { books: [MOCK_BOOKS[1]] });
+    await page.route(MOCK_BOOKS[1].coverUrl, (route) => route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="180"><rect width="120" height="180" fill="#567" /></svg>',
+    }));
     await page.goto("/");
 
     await page.getByRole("button", { name: "Spin the Shelf" }).click();
     await expect(page.getByText("Spinning…")).toBeVisible();
     await expect(page.getByText("Wind and Truth")).toBeVisible({ timeout: 10_000 });
+    const cover = page.getByRole("img", { name: "Cover of Wind and Truth" });
+    await expect.poll(() => cover.evaluate((image: HTMLImageElement) => image.naturalHeight)).toBe(180);
     await expect(page.getByText("#5")).toBeVisible();
     await expect(page.getByRole("link", { name: /View on Goodreads/ })).toBeVisible();
   });

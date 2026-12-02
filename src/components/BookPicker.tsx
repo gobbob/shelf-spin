@@ -99,7 +99,6 @@ export default function BookPicker({ onUserIdChange }: BookPickerProps = {}) {
           userId,
           spinShelf: settings.shelf,
           consumedShelves: settings.consumedShelves,
-          useAllShelfFeed: settings.useAllShelfFeed,
         })
       : ["series-gaps", "idle"],
     queryFn: () =>
@@ -107,7 +106,6 @@ export default function BookPicker({ onUserIdChange }: BookPickerProps = {}) {
         userId: userId!,
         spinShelf: settings.shelf,
         consumedShelves: settings.consumedShelves,
-        useAllShelfFeed: settings.useAllShelfFeed,
       }),
     enabled: Boolean(userId) && settings.skipSequels,
     staleTime: 24 * 60 * 60 * 1000,
@@ -301,7 +299,6 @@ export default function BookPicker({ onUserIdChange }: BookPickerProps = {}) {
           userId,
           spinShelf: settings.shelf,
           consumedShelves: settings.consumedShelves,
-          useAllShelfFeed: settings.useAllShelfFeed,
         }),
       });
     } catch {
@@ -473,11 +470,7 @@ export default function BookPicker({ onUserIdChange }: BookPickerProps = {}) {
                     ))}
                   </ul>
                   <p className="mt-2 text-[10px] text-muted">
-                    Source:{" "}
-                    {seriesGapsQuery.data!.source === "all-feed"
-                      ? "Goodreads #ALL# feed"
-                      : "per-shelf RSS"}
-                    . Only books on your Goodreads shelves can be checked.
+                    Checks books on your selected Goodreads shelves.
                   </p>
                 </div>
               )}
@@ -534,7 +527,6 @@ export default function BookPicker({ onUserIdChange }: BookPickerProps = {}) {
         books={books}
         genresLoading={genresLoading}
         seriesGaps={seriesGapsQuery.data?.gaps ?? []}
-        seriesGapsSource={seriesGapsQuery.data?.source}
         discoveredShelves={seriesGapsQuery.data?.discoveredShelves ?? []}
         customShelf={customShelf}
         onCustomShelfChange={setCustomShelf}

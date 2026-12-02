@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import type { DiscoverBook } from "../src/lib/types";
 
 export const TEST_USER_ID = "playwright-user";
 
@@ -8,7 +9,6 @@ export const DEFAULT_TEST_SETTINGS = {
   filterGenres: false,
   selectedGenres: [] as string[],
   consumedShelves: ["read", "currently-reading"],
-  useAllShelfFeed: true,
 };
 
 export const MOCK_BOOKS = [
@@ -60,7 +60,7 @@ export async function seedConnectedUser(
   );
 }
 
-export const MOCK_DISCOVER_BOOKS = [
+export const MOCK_DISCOVER_BOOKS: Array<DiscoverBook & { coverUrl: string }> = [
   {
     id: "openlibrary:OL1W",
     source: "openlibrary" as const,
@@ -68,10 +68,12 @@ export const MOCK_DISCOVER_BOOKS = [
     author: "Brandon Sanderson",
     coverUrl: "https://covers.openlibrary.org/b/id/1-M.jpg",
     subjects: ["fantasy"],
+    blurb: "A young pilot undertakes a risky mission among the stars.",
     score: 0.95,
     reasons: ["Matches Fantasy — 40% of your reads"],
     goodreadsSearchUrl:
       "https://www.goodreads.com/search?q=Starsight+Brandon+Sanderson",
+    constellationKey: "genre:fantasy",
   },
   {
     id: "openlibrary:OL2W",
@@ -80,10 +82,12 @@ export const MOCK_DISCOVER_BOOKS = [
     author: "Brandon Sanderson",
     coverUrl: "https://covers.openlibrary.org/b/id/2-M.jpg",
     subjects: ["science_fiction"],
+    blurb: "A young recruit sets her sights on the sky above a besieged world.",
     score: 0.8,
     reasons: ["Suggested from your reading history"],
     goodreadsSearchUrl:
       "https://www.goodreads.com/search?q=Skyward+Brandon+Sanderson",
+    constellationKey: "genre:science_fiction",
   },
 ];
 
@@ -104,7 +108,7 @@ export async function mockDiscoverApi(
       body: JSON.stringify({
         recommendations,
         tasteSummary: {
-          topGenres: ["Fantasy"],
+          topGenres: ["Fantasy", "Science Fiction"],
           topAuthors: ["Brandon Sanderson"],
           bookCount,
         },
@@ -122,13 +126,11 @@ export async function mockShelfApis(
   options: {
     books?: typeof MOCK_BOOKS;
     gaps?: Array<typeof MOCK_SERIES_GAP>;
-    gapsSource?: "all-feed" | "multi-shelf";
     profileName?: string;
   } = {}
 ) {
   const books = options.books ?? MOCK_BOOKS;
   const gaps = options.gaps ?? [];
-  const gapsSource = options.gapsSource ?? "all-feed";
   const profileName = options.profileName ?? "Playwright Reader";
 
   await page.route("**/api/books?**", async (route) => {
@@ -151,7 +153,7 @@ export async function mockShelfApis(
         spinShelf: "to-read",
         consumedShelves: ["read", "currently-reading"],
         gaps,
-        source: gapsSource,
+        source: "multi-shelf",
         discoveredShelves: ["read", "to-read"],
         spinSeriesCount: books.length,
         consumedSeriesCount: gaps.length > 0 ? 1 : 0,

@@ -1,76 +1,93 @@
-import BookCover from "@/components/BookCover";
-import { DEFAULT_COVER_BOX, type CoverSize } from "@/lib/preload";
+import { skipToken, useQuery } from "@tanstack/react-query";
+import { useEffect, useState, type PointerEvent } from "react";
+import StargazeCover from "@/components/StargazeCover";
+import { useCoverParallax } from "@/components/useCoverParallax";
+import { openLibraryWorkId } from "@/lib/discoverBlurb";
+import { discoverBlurbQueryKey, fetchDiscoverBlurb } from "@/lib/queries";
+import type { StargazeConstellation } from "@/lib/stargazeLayout";
 import type { DiscoverBook } from "@/lib/types";
-import CoverPlaceholder from "@/components/CoverPlaceholder";
+import styles from "./Stargaze.module.css";
 
-interface DiscoverCardProps {
-  book: DiscoverBook | null;
-  settled?: boolean;
-  coverBox?: CoverSize | null;
-  prompt?: boolean;
-}
+type DiscoverCardProps = {
+  book: DiscoverBook;
+  constellation: StargazeConstellation;
+  relatedGenres: string[];
+  onDismiss: () => void;
+};
 
 export default function DiscoverCard({
   book,
-  settled = true,
-  coverBox,
-  prompt = false,
+  constellation,
+  relatedGenres,
+  onDismiss,
 }: DiscoverCardProps) {
-  const box = coverBox ?? DEFAULT_COVER_BOX;
+  const { artworkRef, aim } = useCoverParallax(book.id);
+  const [coverTapped, setCoverTapped] = useState(false);
+  useEffect(() => setCoverTapped(false), [book.id]);
 
-  if (prompt || !book) {
-    return (
-      <article className="w-full rounded-2xl border border-border bg-card p-4 text-center shadow-sm sm:p-5">
-        <div
-          className="mx-auto mb-3 sm:mb-4"
-          style={{ width: box.width, height: box.height }}
-        >
-          <CoverPlaceholder box={box} fill />
-        </div>
-        <div className="flex min-h-[5.5rem] items-center justify-center sm:min-h-[6rem]">
-          <h2 className="text-xl font-semibold leading-snug text-muted">
-            Press the button for a suggestion
-          </h2>
-        </div>
-      </article>
-    );
+  const work = book.blurb ? undefined : openLibraryWorkId(book.id);
+  const blurbQuery = useQuery({
+    queryKey: discoverBlurbQueryKey(work),
+    queryFn: work ? ({ signal }) => fetchDiscoverBlurb(work, signal) : skipToken,
+    staleTime: 24 * 60 * 60 * 1000,
+    retry: false,
+  });
+  const blurb = book.blurb ?? blurbQuery.data;
+
+  function moveCover(event: PointerEvent<HTMLElement>) {
+    if (event.pointerType !== "mouse" || !book.coverUrl) return;
+
+    event.stopPropagation();
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const x = Math.max(-1, Math.min(1, (event.clientX - bounds.left) / bounds.width * 2 - 1));
+    const y = Math.max(-1, Math.min(1, (event.clientY - bounds.top) / bounds.height * 2 - 1));
+    aim(x, y);
   }
 
   return (
     <article
-      className={`w-full rounded-2xl border border-border bg-card p-4 text-center shadow-sm sm:p-5${
-        settled ? " animate-reveal" : ""
-      }`}
+      className={styles.book}
+      data-tone={constellation.colorIndex}
+      data-cover-tapped={coverTapped}
+      onPointerMove={moveCover}
+      onPointerLeave={() => aim(0, 0)}
+      onPointerUp={(event) => {
+        if (event.pointerType === "touch" && book.coverUrl &&
+          event.target instanceof Element && !event.target.closest("a, button")) {
+          setCoverTapped((tapped) => !tapped);
+        }
+      }}
     >
-      <div
-        className="relative mx-auto mb-3 sm:mb-4"
-        style={{ width: box.width, height: box.height }}
-      >
-        <BookCover coverUrl={book.coverUrl} title={book.title} box={box} />
-      </div>
-      <h2 className="text-xl font-semibold leading-snug">{book.title}</h2>
-      <p className="mt-1 text-muted">{book.author}</p>
+      <StargazeCover url={book.coverUrl} artworkRef={artworkRef} />
+      <h2>{book.title}</h2>
+      <p className={styles.author}>
+        {book.author}{book.firstPublishedYear ? `, ${book.firstPublishedYear}` : ""}
+      </p>
+      <p className={styles.bookGenre}>{constellation.label}</p>
+      {blurb && <p className={styles.blurb}>{blurb}</p>}
 
       {book.reasons.length > 0 && (
-        <ul className="mt-3 space-y-1 text-left text-xs text-muted">
-          {book.reasons.map((reason) => (
-            <li key={reason}>✦ {reason}</li>
-          ))}
-        </ul>
+        <div className={styles.reasons}>
+          <h3>Why this book</h3>
+          <ul>
+            {book.reasons.map((reason) => <li key={reason}>{reason}</li>)}
+          </ul>
+        </div>
       )}
 
-      <div className="mt-4 flex min-h-5 justify-center">
-        {settled && (
-          <a
-            href={book.goodreadsSearchUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-sm font-medium text-accent hover:underline"
-          >
-            Search on Goodreads →
-          </a>
-        )}
-      </div>
+      {relatedGenres.length > 0 && (
+        <p className={styles.related}>Also in {relatedGenres.join(", ")}</p>
+      )}
+
+      <a className={styles.bookLink} href={book.goodreadsSearchUrl} target="_blank" rel="noopener noreferrer">
+        Search on Goodreads
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="none" aria-hidden>
+          <path d="M4 12 12 4m-6 0h6v6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </a>
+      <button type="button" className={styles.dismiss} onClick={onDismiss}>
+        Not interested
+      </button>
     </article>
   );
 }

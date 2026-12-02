@@ -1,210 +1,69 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import {
-  analyzeSeriesGaps,
-  fetchShelfAggregateForGaps,
-  partitionAllFeedBooks,
-  type GoodreadsShelfFetchers,
-} from "./shelfAggregate";
+import { analyzeSeriesGaps } from "./shelfAggregate";
 import type { Book } from "./types";
 
-const SERIES = "The Stormlight Archive";
-
-function shelvedBook(
-  id: string,
-  title: string,
-  position: number,
-  shelves: string[]
-): Book {
+function shelvedBook(id: string, title: string, position: number): Book {
   return {
     id,
     title,
     author: "Brandon Sanderson",
-    seriesName: SERIES,
+    seriesName: "The Stormlight Archive",
     seriesPosition: position,
-    shelves,
   };
 }
 
-/** Read #3, Want to Read #5 — volume #4 missing from every shelf. */
-const READ_VOLUME_3 = shelvedBook("storm-3", "Oathbringer", 3, ["read"]);
-const WANT_VOLUME_5 = shelvedBook("storm-5", "Wind and Truth", 5, ["to-read"]);
-const UNRELATED_WANT: Book = {
-  id: "standalone",
-  title: "Standalone Novel",
-  author: "Other Author",
-  shelves: ["to-read"],
-};
+const READ_VOLUME_3 = shelvedBook("storm-3", "Oathbringer", 3);
+const WANT_VOLUME_5 = shelvedBook("storm-5", "Wind and Truth", 5);
 
-const ALL_FEED_WITH_GAP = [
-  READ_VOLUME_3,
-  WANT_VOLUME_5,
-  UNRELATED_WANT,
-];
-
-function mockFetchers(
-  options: {
-    allFeed?: Book[] | "error";
-    shelves?: Record<string, Book[]>;
-  }
-): GoodreadsShelfFetchers {
-  return {
-    fetchAllShelfFeed: async () => {
-      if (options.allFeed === "error") {
-        throw new Error("Goodreads #ALL# feed unavailable");
-      }
-      return options.allFeed ?? [];
-    },
-    fetchShelfFromRssLight: async (_userId, shelf) => {
-      return options.shelves?.[shelf] ?? [];
-    },
-  };
+function fetchFromShelves(shelves: Record<string, Book[]>) {
+  return async (_userId: string, shelf: string): Promise<Book[]> => shelves[shelf] ?? [];
 }
 
-describe("partitionAllFeedBooks", () => {
-  it("splits #ALL# books into spin and consumed shelves", () => {
-    const result = partitionAllFeedBooks(ALL_FEED_WITH_GAP, "to-read", [
-      "read",
-      "currently-reading",
-    ]);
-
-    assert.equal(result.source, "all-feed");
-    assert.deepEqual(
-      result.spinBooks.map((book) => book.id).sort(),
-      ["standalone", "storm-5"]
-    );
-    assert.deepEqual(result.consumedBooks.map((book) => book.id), ["storm-3"]);
-    assert.deepEqual(result.discoveredShelves, ["read", "to-read"]);
-  });
-});
-
-describe("analyzeSeriesGaps with mocks", () => {
-  it("detects gaps via per-shelf RSS when #ALL# feed is empty", async () => {
-    const analysis = await analyzeSeriesGaps(
-      "user-1",
-      "to-read",
-      ["read", "currently-reading"],
-      true,
-      false,
-      mockFetchers({
-        allFeed: [],
-        shelves: {
-          "to-read": [WANT_VOLUME_5, UNRELATED_WANT],
-          read: [READ_VOLUME_3],
-          "currently-reading": [],
-        },
-      })
-    );
-
-    assert.equal(analysis.source, "multi-shelf");
-    assert.deepEqual(analysis.gaps[0]?.missingPositions, [4]);
-  });
-
-  it("falls back to per-shelf fetch when #ALL# feed throws", async () => {
-    const analysis = await analyzeSeriesGaps(
-      "user-1",
-      "to-read",
-      ["read"],
-      true,
-      false,
-      mockFetchers({
-        allFeed: "error",
-        shelves: {
-          "to-read": [WANT_VOLUME_5],
-          read: [READ_VOLUME_3],
-        },
-      })
-    );
-
-    assert.equal(analysis.source, "multi-shelf");
-    assert.equal(analysis.gaps.length, 1);
-  });
-
-  it("falls back when #ALL# feed lacks shelf metadata", async () => {
-    const booksWithoutShelves: Book[] = [
-      { ...READ_VOLUME_3, shelves: undefined },
-      { ...WANT_VOLUME_5, shelves: undefined },
-    ];
-
-    const aggregate = await fetchShelfAggregateForGaps(
-      "user-1",
-      "to-read",
-      ["read"],
-      true,
-      false,
-      mockFetchers({
-        allFeed: booksWithoutShelves,
-        shelves: {
-          "to-read": [WANT_VOLUME_5],
-          read: [READ_VOLUME_3],
-        },
-      })
-    );
-
-    assert.equal(aggregate.source, "multi-shelf");
-    const analysis = await analyzeSeriesGaps(
-      "user-1",
-      "to-read",
-      ["read"],
-      true,
-      false,
-      mockFetchers({
-        allFeed: booksWithoutShelves,
-        shelves: {
-          "to-read": [WANT_VOLUME_5],
-          read: [READ_VOLUME_3],
-        },
-      })
-    );
-    assert.deepEqual(analysis.gaps[0]?.missingPositions, [4]);
-  });
-
-  it("reports no gap when want-to-read continues directly after read shelf", async () => {
-    const analysis = await analyzeSeriesGaps(
-      "user-1",
-      "to-read",
-      ["read"],
-      true,
-      false,
-      mockFetchers({
-        allFeed: [
-          READ_VOLUME_3,
-          shelvedBook("storm-4", "Rhythm of War", 4, ["to-read"]),
-        ],
-      })
-    );
-
-    assert.equal(analysis.gaps.length, 0);
-  });
-
-  it("uses a custom consumed shelf from settings mocks", async () => {
+describe("analyzeSeriesGaps", () => {
+  it("detects a gap using the selected consumed shelf", async () => {
     const analysis = await analyzeSeriesGaps(
       "user-1",
       "to-read",
       ["dnf"],
       false,
-      false,
-      mockFetchers({
-        shelves: {
-          "to-read": [WANT_VOLUME_5],
-          dnf: [shelvedBook("storm-3", "Oathbringer", 3, ["dnf"])],
-        },
-      })
+      fetchFromShelves({ "to-read": [WANT_VOLUME_5], dnf: [READ_VOLUME_3] })
     );
 
-    assert.equal(analysis.gaps.length, 1);
-    assert.deepEqual(analysis.gaps[0].missingPositions, [4]);
+    assert.equal(analysis.source, "multi-shelf");
+    assert.deepEqual(analysis.discoveredShelves, ["to-read", "dnf"]);
+    assert.deepEqual(analysis.gaps[0]?.missingPositions, [4]);
   });
 
-  it("does not warn when spin shelf has no prior consumed volume in series", async () => {
+  it("fetches the spin shelf once and forwards the refresh setting", async () => {
+    const requests: Array<{ shelf: string; fresh?: boolean }> = [];
+    const analysis = await analyzeSeriesGaps(
+      "user-1",
+      "to-read",
+      ["To-Read", "read"],
+      true,
+      async (_userId, shelf, fresh) => {
+        requests.push({ shelf, fresh });
+        return [];
+      }
+    );
+
+    assert.deepEqual(requests, [
+      { shelf: "to-read", fresh: true },
+      { shelf: "read", fresh: true },
+    ]);
+    assert.equal(analysis.gaps.length, 0);
+  });
+
+  it("reports no gap when the spin shelf continues directly after the read shelf", async () => {
     const analysis = await analyzeSeriesGaps(
       "user-1",
       "to-read",
       ["read"],
-      true,
       false,
-      mockFetchers({
-        allFeed: [WANT_VOLUME_5],
+      fetchFromShelves({
+        "to-read": [shelvedBook("storm-4", "Rhythm of War", 4)],
+        read: [READ_VOLUME_3],
       })
     );
 

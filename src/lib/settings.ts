@@ -15,8 +15,6 @@ export interface AppSettings {
   selectedGenres: string[];
   /** Shelves treated as already read when checking for series gaps. */
   consumedShelves: string[];
-  /** Try Goodreads `#ALL#` RSS before fetching shelves individually. */
-  useAllShelfFeed: boolean;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -25,7 +23,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   filterGenres: false,
   selectedGenres: [],
   consumedShelves: [...DEFAULT_CONSUMED_SHELVES],
-  useAllShelfFeed: true,
 };
 
 export const SETTINGS_STORAGE_KEY = "shelf-spin-settings";
@@ -45,7 +42,6 @@ export function loadSettings(): AppSettings {
       consumedShelves: Array.isArray(parsed.consumedShelves)
         ? parsed.consumedShelves.filter((s): s is string => typeof s === "string")
         : DEFAULT_SETTINGS.consumedShelves,
-      useAllShelfFeed: parsed.useAllShelfFeed ?? DEFAULT_SETTINGS.useAllShelfFeed,
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -118,7 +114,7 @@ export function partitionShelfChoices(
   selected: string[] = []
 ): { primary: string[]; extra: string[] } {
   const selectedSet = new Set(selected.map((s) => s.trim()).filter(Boolean));
-  const standardSet = new Set(STANDARD_SHELVES);
+  const standardSet = new Set<string>(STANDARD_SHELVES);
   const primary: string[] = [];
   const extra: string[] = [];
 

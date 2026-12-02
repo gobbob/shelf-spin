@@ -10,9 +10,6 @@ export const BOOK_FETCH_BATCH_DELAY_MS = 2500;
 /** Max unique book pages enriched per shelf load (series + genres share one fetch). */
 export const MAX_BOOK_ENRICH_PER_REQUEST = 20;
 
-/** Pause between paginated RSS requests. */
-export const RSS_PAGE_DELAY_MS = 500;
-
 const RETRYABLE_STATUS = new Set([429, 503]);
 
 export function sleep(ms: number): Promise<void> {

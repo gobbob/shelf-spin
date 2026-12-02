@@ -3,9 +3,35 @@ import { describe, it } from "node:test";
 import {
   cacheEntrySatisfies,
   fromCacheEntry,
+  getCacheRedisConfig,
   mergeCacheEntries,
   toCacheEntry,
 } from "./bookCache";
+
+describe("getCacheRedisConfig", () => {
+  it("prefers the Shelf Spin connection over the existing Vercel connection", () => {
+    assert.deepEqual(getCacheRedisConfig({
+      SHELF_KV_REST_API_URL: "https://shelf.example.com",
+      SHELF_KV_REST_API_TOKEN: "shelf-token",
+      KV_REST_API_URL: "https://existing.example.com",
+      KV_REST_API_TOKEN: "existing-token",
+    }), { url: "https://shelf.example.com", token: "shelf-token" });
+  });
+
+  it("uses complete URL and token pairs from the same connection", () => {
+    assert.deepEqual(getCacheRedisConfig({
+      SHELF_KV_REST_API_URL: "https://shelf.example.com",
+      UPSTASH_REDIS_REST_TOKEN: "upstash-token",
+      KV_REST_API_URL: "https://existing.example.com",
+      KV_REST_API_TOKEN: "existing-token",
+    }), { url: "https://existing.example.com", token: "existing-token" });
+
+    assert.equal(getCacheRedisConfig({
+      SHELF_KV_REST_API_URL: "https://shelf.example.com",
+      KV_REST_API_TOKEN: "existing-token",
+    }), null);
+  });
+});
 
 describe("cacheEntrySatisfies", () => {
   it("requires series fields when series enrichment is enabled", () => {

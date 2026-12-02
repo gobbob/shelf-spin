@@ -10,17 +10,28 @@ export interface CachedBookMetadata {
   genres?: string[];
 }
 
-export function isBookCacheConfigured(): boolean {
-  return Boolean(
-    (process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL) &&
-      (process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN)
-  );
+export function getCacheRedisConfig(
+  env: Record<string, string | undefined> = process.env
+) {
+  const credentials = [
+    [env.SHELF_KV_REST_API_URL, env.SHELF_KV_REST_API_TOKEN],
+    [env.UPSTASH_REDIS_REST_URL, env.UPSTASH_REDIS_REST_TOKEN],
+    [env.KV_REST_API_URL, env.KV_REST_API_TOKEN],
+  ];
+
+  for (const [url, token] of credentials) {
+    if (url && token) return { url, token };
+  }
+
+  return null;
 }
 
-function getRedis(): Redis | null {
-  if (!isBookCacheConfigured()) return null;
+export function getCacheRedis(): Redis | null {
+  const config = getCacheRedisConfig();
+  if (!config) return null;
+
   try {
-    return Redis.fromEnv();
+    return new Redis(config);
   } catch {
     return null;
   }
@@ -95,7 +106,7 @@ export function mergeCacheEntries(
 export async function getCachedBookMetadata(
   bookIds: string[]
 ): Promise<Map<string, CachedBookMetadata>> {
-  const redis = getRedis();
+  const redis = getCacheRedis();
   const result = new Map<string, CachedBookMetadata>();
   if (!redis || bookIds.length === 0) return result;
 
@@ -117,7 +128,7 @@ export async function setCachedBookMetadata(
     genres: string[];
   }
 ): Promise<void> {
-  const redis = getRedis();
+  const redis = getCacheRedis();
   if (!redis) return;
 
   const fresh = toCacheEntry(metadata);

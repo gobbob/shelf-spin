@@ -86,8 +86,8 @@ export default function ShelfMultiSelect({
           className="text-xs text-accent underline-offset-2 hover:underline"
         >
           {showMore
-            ? "Show fewer shelves"
-            : `Show ${extra.length} more shelf${extra.length === 1 ? "" : "es"}`}
+            ? "Fewer shelves"
+            : `More shelves (${extra.length})`}
         </button>
       )}
     </div>

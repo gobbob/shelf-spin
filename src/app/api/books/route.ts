@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { fetchShelfFromRss } from "@/lib/goodreads";
+import { fetchShelfBooks } from "@/lib/goodreads";
 import { extractUserId } from "@/lib/userId";
 
 export const maxDuration = 30;
@@ -24,7 +24,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const books = await fetchShelfFromRss(
+    const books = await fetchShelfBooks(
       userId,
       shelf,
       enrichSeries,

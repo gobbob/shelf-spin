@@ -1,309 +1,374 @@
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import ConstellationList from "@/components/ConstellationList";
 import ConstellationPicker from "@/components/ConstellationPicker";
 import DiscoverCard from "@/components/DiscoverCard";
 import ModeSwitcher from "@/components/ModeSwitcher";
 import StarfieldLoader from "@/components/StarfieldLoader";
 import StargazeSettingsPanel from "@/components/StargazeSettingsPanel";
-import { pickWeightedDiscoverBook } from "@/lib/pickWeightedBook";
-import { discoverQueryKey, fetchDiscover } from "@/lib/queries";
+import StargazeSky, { StargazeBackdrop } from "@/components/StargazeSky";
+import { crossfadeDetailSide } from "@/components/stargazeDetailMotion";
 import type { AppMode } from "@/lib/mode";
+import { pickWeightedDiscoverBook } from "@/lib/pickWeightedBook";
+import { preloadCoverImages } from "@/lib/preload";
+import { DiscoverRequestError, discoverQueryKey, fetchDiscover } from "@/lib/queries";
+import { mergeShelfChoices } from "@/lib/settings";
+import { buildStargazeConstellations, stargazeRelatedGenres } from "@/lib/stargazeLayout";
 import {
   dismissBook,
   loadStargazeSettings,
   saveStargazeSettings,
   type StargazeSettings,
 } from "@/lib/stargazeSettings";
-import { mergeShelfChoices } from "@/lib/settings";
-import type { DiscoverBook } from "@/lib/types";
-import { USER_ID_STORAGE_KEY } from "@/lib/userId";
+import styles from "./Stargaze.module.css";
 
-interface StargazeViewProps {
+type StargazeViewProps = {
+  userId: string | null;
   mode: AppMode;
   onModeChange: (mode: AppMode) => void;
+};
+
+function moveSky(event: PointerEvent<HTMLDivElement>) {
+  if (event.pointerType !== "mouse") return;
+
+  const { clientX, clientY, currentTarget } = event;
+  currentTarget.style.setProperty("--look-x", String((clientX / window.innerWidth - 0.5) * 2));
+  currentTarget.style.setProperty("--look-y", String((clientY / window.innerHeight - 0.5) * 2));
 }
 
-export default function StargazeView({ mode, onModeChange }: StargazeViewProps) {
+function settleSky(event: PointerEvent<HTMLDivElement>) {
+  event.currentTarget.style.removeProperty("--look-x");
+  event.currentTarget.style.removeProperty("--look-y");
+}
+
+function sideForConstellation(index: number) {
+  return index % 3 === 0 ? "left" : "right";
+}
+
+export default function StargazeView({ userId, mode, onModeChange }: StargazeViewProps) {
   const queryClient = useQueryClient();
-  const [userId, setUserId] = useState<string | null>(null);
-  const [ready, setReady] = useState(false);
-  const [settings, setSettings] = useState<StargazeSettings>(() =>
-    loadStargazeSettings()
-  );
+  const [settings, setSettings] = useState(loadStargazeSettings);
+  const [view, setView] = useState<"sky" | "list">("sky");
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [featured, setFeatured] = useState<DiscoverBook | null>(null);
-  const [wishing, setWishing] = useState(false);
-  const [showColdStartPicker, setShowColdStartPicker] = useState(false);
+  const [selectedId, setSelectedId] = useState<string>();
+  const [wish, setWish] = useState<{ bookId: string; number: number }>();
+  const [draftGenres, setDraftGenres] = useState<string[] | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const atlasRef = useRef<HTMLDivElement>(null);
+  const detailRef = useRef<HTMLElement>(null);
+  const outgoingDetailRef = useRef<HTMLDivElement>(null);
+  const settingsButtonRef = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
-    const stored = localStorage.getItem(USER_ID_STORAGE_KEY);
-    if (stored) setUserId(stored);
-    setReady(true);
-  }, []);
-
+  const params = userId ? { userId, ...settings } : null;
   const discoverQuery = useQuery({
-    queryKey: userId
-      ? discoverQueryKey({
-          userId,
-          tasteShelves: settings.tasteShelves,
-          manualConstellations: settings.manualConstellations,
-          dismissedBookIds: settings.dismissedBookIds,
-        })
-      : ["discover", "idle"],
-    queryFn: () =>
-      fetchDiscover({
-        userId: userId!,
-        tasteShelves: settings.tasteShelves,
-        manualConstellations: settings.manualConstellations,
-        dismissedBookIds: settings.dismissedBookIds,
-      }),
-    enabled: Boolean(userId),
+    queryKey: params ? discoverQueryKey(params) : ["discover", "idle"],
+    queryFn: params ? () => fetchDiscover(params) : skipToken,
     staleTime: 60 * 60 * 1000,
     retry: false,
   });
 
-  const recommendations = useMemo(() => {
-    const raw = discoverQuery.data?.recommendations ?? [];
-    const dismissed = new Set(settings.dismissedBookIds);
-    return raw.filter((book) => !dismissed.has(book.id));
-  }, [discoverQuery.data?.recommendations, settings.dismissedBookIds]);
-  const tasteSummary = discoverQuery.data?.tasteSummary;
-  const availableShelves = useMemo(
-    () =>
-      mergeShelfChoices(
-        discoverQuery.data?.discoveredShelves ?? [],
-        settings.tasteShelves
-      ),
-    [discoverQuery.data?.discoveredShelves, settings.tasteShelves]
+  const result = discoverQuery.data;
+  const taste = result?.tasteSummary;
+  const dismissed = useMemo(
+    () => new Set(settings.dismissedBookIds),
+    [settings.dismissedBookIds]
   );
-  const error =
-    discoverQuery.error instanceof Error ? discoverQuery.error.message : null;
+  const rankedBooks = useMemo(
+    () => [...(result?.recommendations ?? [])].sort((a, b) => b.score - a.score),
+    [result?.recommendations]
+  );
+  const constellations = useMemo(
+    () => buildStargazeConstellations(rankedBooks, taste?.topGenres ?? []),
+    [rankedBooks, taste?.topGenres]
+  );
+  const recommendations = useMemo(
+    () => rankedBooks.filter((book) => !dismissed.has(book.id)),
+    [rankedBooks, dismissed]
+  );
+  useEffect(() => {
+    void preloadCoverImages(recommendations, "low");
+  }, [recommendations]);
 
-  const coldStart =
-    (tasteSummary?.bookCount ?? 0) < 5 &&
-    settings.manualConstellations.length === 0;
+  const featured = recommendations.find((book) => book.id === selectedId) ?? recommendations[0];
+  const constellationIndex = (id: string | undefined) => constellations.findIndex(
+    (group) => group.stars.some(({ book }) => book.id === id)
+  );
+  const featuredConstellationIndex = constellationIndex(featured?.id);
+  const featuredConstellation = constellations[featuredConstellationIndex];
+  const detailSide = sideForConstellation(featuredConstellationIndex);
+  const constellationCount = new Set(
+    constellations
+      .filter((group) => group.stars.some(({ book }) => !dismissed.has(book.id)))
+      .map((group) => group.genreKey)
+  ).size;
 
-  const canWish = useMemo(() => {
-    if (!userId || recommendations.length === 0) return false;
-    if (coldStart && !showColdStartPicker) return false;
-    return true;
-  }, [userId, recommendations.length, coldStart, showColdStartPicker]);
+  const error = discoverQuery.error;
+  const needsGenres = settings.manualConstellations.length === 0 && (
+    (taste !== undefined && taste.bookCount < 5)
+    || (error instanceof DiscoverRequestError && error.status === 422)
+  );
+  const availableShelves = mergeShelfChoices(result?.discoveredShelves ?? [], settings.tasteShelves);
 
-  const updateSettings = useCallback((next: StargazeSettings) => {
+  function updateSettings(next: StargazeSettings) {
     setSettings(next);
     saveStargazeSettings(next);
-  }, []);
+  }
 
-  const refreshSky = async () => {
-    if (!userId) return;
+  async function refreshSky() {
+    if (!params) return;
+
     setRefreshing(true);
     try {
       await queryClient.fetchQuery({
-        queryKey: discoverQueryKey({
-          userId,
-          tasteShelves: settings.tasteShelves,
-          manualConstellations: settings.manualConstellations,
-          dismissedBookIds: settings.dismissedBookIds,
-        }),
-        queryFn: () =>
-          fetchDiscover({
-            userId,
-            tasteShelves: settings.tasteShelves,
-            manualConstellations: settings.manualConstellations,
-            dismissedBookIds: settings.dismissedBookIds,
-            fresh: true,
-          }),
+        queryKey: discoverQueryKey(params),
+        queryFn: () => fetchDiscover({ ...params, fresh: true }),
+        staleTime: 0,
       });
+    } catch {
+      // React Query exposes the failure alongside any existing recommendations.
     } finally {
       setRefreshing(false);
     }
-  };
+  }
 
-  const wish = async () => {
-    if (!canWish || wishing) return;
-    setWishing(true);
-    setFeatured(null);
-    await new Promise((r) => setTimeout(r, 1200));
-    const pick = pickWeightedDiscoverBook(recommendations);
-    setFeatured(pick);
-    setWishing(false);
-  };
+  function setFeaturedBook(id: string | undefined) {
+    const detail = detailRef.current;
+    const outgoing = outgoingDetailRef.current;
+    if (detail && outgoing && id && sideForConstellation(constellationIndex(id)) !== detailSide) {
+      crossfadeDetailSide(detail, outgoing);
+    }
+    setSelectedId(id);
+  }
 
-  const handleDismiss = (book: DiscoverBook) => {
-    const next = dismissBook(settings, book.id);
+  function revealBook(id: string) {
+    const detail = detailRef.current;
+    if (view === "sky" && detail) {
+      // Preserve the current scroll position when a shorter description reduces the page height.
+      const root = document.documentElement;
+      const spaceBelow = root.scrollHeight - root.clientHeight - window.scrollY;
+      const minimum = Math.max(0, Math.ceil(detail.getBoundingClientRect().height - spaceBelow));
+      detail.style.minHeight = window.scrollY > 0 ? `${minimum}px` : "";
+    }
+    setFeaturedBook(id);
+
+    if (view === "list" && window.matchMedia("(max-width: 880px)").matches) {
+      requestAnimationFrame(() => {
+        const detail = detailRef.current;
+        if (!detail) return;
+
+        const { top, bottom } = detail.getBoundingClientRect();
+        if (bottom > 0 && top <= window.innerHeight - 72) return;
+
+        const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        detail.scrollIntoView({ block: "start", behavior: reducedMotion ? "instant" : "smooth" });
+      });
+    }
+  }
+
+  function selectBook(id: string) {
+    setWish(undefined);
+    revealBook(id);
+  }
+
+  function wishOnAStar() {
+    const pick = pickWeightedDiscoverBook(recommendations.filter((book) => book.id !== featured?.id));
+    if (!pick) return;
+
+    setWish((last) => ({ bookId: pick.id, number: (last?.number ?? 0) + 1 }));
+    revealBook(pick.id);
+  }
+
+  function hideFeaturedBook() {
+    if (!featured || !userId) return;
+
+    const next = dismissBook(settings, featured.id);
+    const nextBook = recommendations.find((book) => book.id !== featured.id);
+    if (result) {
+      // Keep the current sky in place. The next explicit refresh uses the new exclusions.
+      queryClient.setQueryData(discoverQueryKey({ userId, ...next }), result);
+    }
     updateSettings(next);
-    if (featured?.id === book.id) setFeatured(null);
-    queryClient.invalidateQueries({
-      queryKey: discoverQueryKey({
-        userId: userId!,
-        tasteShelves: settings.tasteShelves,
-        manualConstellations: settings.manualConstellations,
-        dismissedBookIds: next.dismissedBookIds,
-      }),
+    setFeaturedBook(nextBook?.id);
+    setWish(undefined);
+
+    requestAnimationFrame(() => {
+      const bookButton = nextBook && atlasRef.current?.querySelector<HTMLElement>(
+        `[data-book-id="${CSS.escape(nextBook.id)}"]`
+      );
+      (bookButton || settingsButtonRef.current)?.focus();
     });
-  };
+  }
 
-  const saveConstellations = (slugs: string[]) => {
-    updateSettings({ ...settings, manualConstellations: slugs });
-    setShowColdStartPicker(false);
-    queryClient.invalidateQueries({ queryKey: ["discover"] });
-  };
-
-  if (!ready) return null;
+  function changeView(nextView: "sky" | "list") {
+    detailRef.current?.style.removeProperty("min-height");
+    setView(nextView);
+    setWish(undefined);
+  }
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col px-4 py-5 sm:px-6 sm:py-6">
-      <header className="mb-4 text-center sm:mb-5">
-        <p className="mb-1 text-xs font-medium tracking-widest text-accent uppercase sm:mb-1.5 sm:text-sm">
-          Discover
-        </p>
-        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
-          Stargaze
-        </h1>
-        <p className="mt-1 text-sm text-muted sm:mt-1.5">
-          New book ideas based on what you have read.
-        </p>
-      </header>
-
-      {userId && (
-        <ModeSwitcher mode={mode} onChange={onModeChange} />
-      )}
-
-      <main className="flex w-full min-w-0 flex-1 flex-col justify-center gap-4 sm:gap-5">
-        {!userId ? (
-          <div className="rounded-2xl border border-border bg-card p-6 text-center">
-            <p className="text-muted">
-              Connect your Goodreads profile in{" "}
-              <button
-                type="button"
-                onClick={() => onModeChange("shelf-spin")}
-                className="font-medium text-accent underline-offset-2 hover:underline"
-              >
-                Shelf Spin
-              </button>{" "}
-              first, then switch to Stargaze.
-            </p>
-          </div>
-        ) : discoverQuery.isPending ? (
-          <StarfieldLoader />
-        ) : error && recommendations.length === 0 ? (
-          <div className="rounded-2xl border border-border bg-card p-6 text-center">
-            <p className="text-muted">{error}</p>
+    <div className={styles.page} data-view={view} onPointerMove={moveSky} onPointerLeave={settleSky}>
+      <StargazeBackdrop />
+      <div className={styles.shell}>
+        <div className={styles.navigation}>
+          {userId && <ModeSwitcher mode={mode} onChange={onModeChange} />}
+          {userId && (
             <button
+              ref={settingsButtonRef}
               type="button"
-              onClick={() => discoverQuery.refetch()}
-              className="mt-4 text-sm font-medium text-accent underline-offset-2 hover:underline"
+              className={styles.settings}
+              onClick={() => setSettingsOpen(true)}
             >
-              Try again
+              Settings
             </button>
-          </div>
-        ) : (
-          <>
-            {tasteSummary && tasteSummary.bookCount >= 5 && (
-              <p className="text-center text-xs text-muted">
-                Based on your reads:{" "}
-                {tasteSummary.topGenres.slice(0, 3).join(", ") ||
-                  (tasteSummary.topAuthors.length > 0
-                    ? `${tasteSummary.topAuthors.slice(0, 2).join(", ")} (by author)`
-                    : "loading…")}
-              </p>
-            )}
+          )}
+        </div>
 
-            {coldStart && (
-              <div className="rounded-xl border border-border bg-card px-4 py-3 text-center text-sm">
-                <p className="text-muted">
-                  Few books on your taste shelves — pick some genres for
-                  better suggestions.
+        <main>
+          <p className="sr-only" aria-live="polite" aria-atomic="true">
+            {featured ? `Selected ${featured.title} by ${featured.author}` : ""}
+          </p>
+          <header className={styles.masthead}>
+            <div>
+              <h1>Stargaze</h1>
+              {recommendations.length > 0 && (
+                <p>
+                  {recommendations.length} {recommendations.length === 1 ? "recommendation" : "recommendations"}
+                  {" across "}
+                  {constellationCount} {constellationCount === 1 ? "constellation" : "constellations"}
                 </p>
-                {!showColdStartPicker ? (
-                  <button
-                    type="button"
-                    onClick={() => setShowColdStartPicker(true)}
-                    className="mt-2 text-sm font-medium text-accent underline-offset-2 hover:underline"
-                  >
-                    Pick genres
-                  </button>
-                ) : (
-                  <div className="mt-3">
-                    <ConstellationPicker
-                      selected={settings.manualConstellations}
-                      onChange={saveConstellations}
-                    />
-                  </div>
-                )}
-              </div>
-            )}
+              )}
+            </div>
 
-            {featured ? (
-              <DiscoverCard book={featured} settled={!wishing} />
-            ) : (
-              <DiscoverCard book={null} prompt />
-            )}
-
-            {featured && (
+            {recommendations.length > 0 && (
               <button
                 type="button"
-                onClick={() => handleDismiss(featured)}
-                className="text-center text-xs text-muted underline-offset-2 hover:text-foreground hover:underline"
+                className={styles.wish}
+                onClick={wishOnAStar}
+                disabled={recommendations.length < 2}
               >
-                Not interested
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden>
+                  <path d="M12 2.5c0 5.25 4.25 9.5 9.5 9.5-5.25 0-9.5 4.25-9.5 9.5 0-5.25-4.25-9.5-9.5-9.5 5.25 0 9.5-4.25 9.5-9.5Z" stroke="currentColor" strokeWidth="1.4" />
+                </svg>
+                Wish on a star
               </button>
             )}
+          </header>
 
-            <button
-              type="button"
-              onClick={wish}
-              disabled={!canWish || wishing}
-              className="animate-pulse-glow w-full rounded-2xl bg-accent px-6 py-3 text-lg font-semibold text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50 sm:px-8 sm:py-3.5"
-            >
-              {wishing ? "Picking…" : "Surprise me"}
-            </button>
+          {!userId && (
+            <section className={styles.status}>
+              <h2>Connect your reading shelf</h2>
+              <p>Use a public Goodreads profile to find books based on what you read.</p>
+              <button type="button" className={styles.textButton} onClick={() => onModeChange("shelf-spin")}>
+                Connect Goodreads in Shelf Spin
+              </button>
+            </section>
+          )}
 
-            {!canWish && recommendations.length === 0 && !coldStart && (
-              <p className="text-center text-sm text-muted">
-                No recommendations yet. Try refreshing or open Settings.
-              </p>
-            )}
+          {userId && discoverQuery.isPending && <div className={styles.status}><StarfieldLoader /></div>}
 
-            <ConstellationList
-              books={recommendations}
-              featuredId={featured?.id}
-              onSelect={setFeatured}
-              onDismiss={handleDismiss}
-            />
+          {userId && needsGenres && (
+            <section className={styles.status}>
+              <h2>Pick a few genres</h2>
+              <p>Few books on your taste shelves. Choose genres you like for better suggestions.</p>
+              {draftGenres ? (
+                <>
+                  <ConstellationPicker selected={draftGenres} onChange={setDraftGenres} />
+                  <button
+                    type="button"
+                    className={styles.textButton}
+                    disabled={draftGenres.length === 0}
+                    onClick={() => {
+                      updateSettings({ ...settings, manualConstellations: draftGenres });
+                      setDraftGenres(null);
+                    }}
+                  >
+                    Find recommendations
+                  </button>
+                </>
+              ) : (
+                <button type="button" className={styles.textButton} onClick={() => setDraftGenres([])}>
+                  Pick genres
+                </button>
+              )}
+            </section>
+          )}
 
-            <p className="text-center text-sm text-muted">
-              {recommendations.length} recommendation
-              {recommendations.length !== 1 ? "s" : ""}
-            </p>
-          </>
-        )}
-      </main>
+          {error && !needsGenres && (
+            <section className={styles.status} role="alert">
+              <h2>{result ? "Could not refresh the sky" : "Could not load recommendations"}</h2>
+              <p>{error.message}</p>
+              <button type="button" className={styles.textButton} onClick={refreshSky} disabled={refreshing}>
+                {refreshing ? "Refreshing…" : "Try again"}
+              </button>
+            </section>
+          )}
 
-      {userId && (
-        <footer className="mt-4 text-center sm:mt-5">
-          <button
-            type="button"
-            onClick={() => setSettingsOpen(true)}
-            className="text-sm text-muted underline-offset-2 hover:underline"
-          >
-            Settings
-          </button>
-        </footer>
-      )}
+          {userId && !discoverQuery.isPending && !error && !needsGenres && !featured && (
+            <section className={styles.status}>
+              <h2>No recommendations yet</h2>
+              <p>Refresh the sky or adjust your taste shelves in Settings.</p>
+              <button type="button" className={styles.textButton} onClick={refreshSky} disabled={refreshing}>
+                {refreshing ? "Refreshing…" : "Refresh recommendations"}
+              </button>
+            </section>
+          )}
+
+          {featured && featuredConstellation && (
+            <div ref={atlasRef}>
+              <div className={styles.toolbar} role="group" aria-label="Recommendation view">
+                <button type="button" aria-pressed={view === "sky"} onClick={() => changeView("sky")}>
+                  Sky map
+                </button>
+                <button type="button" aria-pressed={view === "list"} onClick={() => changeView("list")}>
+                  Book list
+                </button>
+              </div>
+
+              <div className={styles.atlasBody} data-view={view} data-regions={constellations.length} data-detail-side={detailSide}>
+                {view === "sky" ? (
+                  <StargazeSky
+                    constellations={constellations}
+                    dismissed={dismissed}
+                    selectedId={featured.id}
+                    wishNumber={wish?.bookId === featured.id ? wish.number : undefined}
+                    onSelect={selectBook}
+                  />
+                ) : (
+                  <ConstellationList
+                    books={recommendations}
+                    constellations={constellations}
+                    featuredId={featured.id}
+                    onSelect={selectBook}
+                  />
+                )}
+
+                <aside className={styles.detail} aria-label="Selected recommendation" ref={detailRef}>
+                  <DiscoverCard
+                    book={featured}
+                    constellation={featuredConstellation}
+                    relatedGenres={stargazeRelatedGenres(featured, featuredConstellation.label, [
+                      ...(taste?.topGenres ?? []),
+                      ...constellations.map((group) => group.label),
+                    ])}
+                    onDismiss={hideFeaturedBook}
+                  />
+                </aside>
+                {view === "sky" && (
+                  <div className={styles.outgoingDetail} ref={outgoingDetailRef} aria-hidden="true" inert />
+                )}
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
 
       <StargazeSettingsPanel
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         settings={settings}
-        onChange={(next) => {
-          updateSettings(next);
-          queryClient.invalidateQueries({ queryKey: ["discover"] });
-        }}
+        onChange={updateSettings}
         onRefresh={refreshSky}
         refreshing={refreshing}
         availableShelves={availableShelves}

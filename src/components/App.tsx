@@ -42,7 +42,7 @@ export default function App() {
   if (!ready) return null;
 
   if (mode === "stargaze") {
-    return <StargazeView mode={mode} onModeChange={handleModeChange} />;
+    return <StargazeView key={userId} userId={userId} mode={mode} onModeChange={handleModeChange} />;
   }
 
   return (

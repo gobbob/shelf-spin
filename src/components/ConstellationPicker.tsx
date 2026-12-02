@@ -1,9 +1,9 @@
 import { CONSTELLATION_PRESETS } from "@/lib/genreSubjectMap";
 
-interface ConstellationPickerProps {
+type ConstellationPickerProps = {
   selected: string[];
   onChange: (slugs: string[]) => void;
-}
+};
 
 export default function ConstellationPicker({
   selected,
@@ -25,10 +25,11 @@ export default function ConstellationPicker({
           <button
             key={slug}
             type="button"
+            aria-pressed={active}
             onClick={() => toggle(slug)}
             className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
               active
-                ? "border-accent bg-accent text-white"
+                ? "border-accent bg-accent text-[var(--on-accent)]"
                 : "border-border bg-card text-muted hover:border-accent/60"
             }`}
           >

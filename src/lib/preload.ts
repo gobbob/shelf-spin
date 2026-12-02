@@ -9,6 +9,8 @@ export const DEFAULT_COVER_BOX: CoverSize = { width: 160, height: 224 };
 export const COVER_MAX_WIDTH = 240;
 export const COVER_MAX_HEIGHT = 360;
 
+type CoverFetchPriority = "auto" | "low";
+
 export function aggregateCoverSpace(sizes: CoverSize[]): CoverSize | null {
   if (sizes.length === 0) return null;
 
@@ -34,9 +36,11 @@ export function constrainCoverSpace(
   };
 }
 
-function loadCoverImage(url: string): Promise<CoverSize | null> {
+function loadCoverImage(url: string, fetchPriority: CoverFetchPriority = "auto"): Promise<CoverSize | null> {
   return new Promise((resolve) => {
     const img = new Image();
+    img.referrerPolicy = "no-referrer";
+    img.fetchPriority = fetchPriority;
     img.onload = () =>
       resolve({ width: img.naturalWidth, height: img.naturalHeight });
     img.onerror = () => resolve(null);
@@ -64,22 +68,10 @@ export async function measureBooksCoverSpace(
   return constrainCoverSpace(aggregated, maxWidth, maxHeight);
 }
 
-export function preloadCoverImages(books: Book[]): Promise<void> {
-  const urls = books
-    .map((book) => book.coverUrl)
-    .filter((url): url is string => Boolean(url));
-
-  if (urls.length === 0) return Promise.resolve();
-
-  return Promise.all(
-    urls.map(
-      (url) =>
-        new Promise<void>((resolve) => {
-          const img = new Image();
-          img.onload = () => resolve();
-          img.onerror = () => resolve();
-          img.src = url;
-        })
-    )
-  ).then(() => undefined);
+export async function preloadCoverImages(
+  books: ReadonlyArray<Pick<Book, "coverUrl">>,
+  fetchPriority: CoverFetchPriority = "auto"
+): Promise<void> {
+  const urls = new Set(books.flatMap(({ coverUrl }) => coverUrl ? [coverUrl] : []));
+  await Promise.all([...urls].map((url) => loadCoverImage(url, fetchPriority)));
 }
